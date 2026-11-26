@@ -90,7 +90,8 @@ class EpisodePath {
 class SourceSupplier with ChangeNotifier implements Disposable {
   late final DionMapCache<EpisodePath, SourcePath> cache;
   EpisodePath _episode;
-  CancelToken tok = CancelToken();
+  final CancelToken tok = CancelToken();
+  bool _disposed = false;
 
   SourceSupplier(this._episode) {
     cache = DionMapCache.fromsize(maximumSize: 5, loader: _loadSource);
@@ -166,10 +167,10 @@ class SourceSupplier with ChangeNotifier implements Disposable {
         );
       }
     }
-    if (tok.isDisposed) {
-      tok = CancelToken();
+    if (_disposed) {
+      throw StateError('Source supplier was disposed');
     }
-    return eppath.loadSource(null);
+    return eppath.loadSource(tok);
   }
 
   void retry() {
@@ -199,6 +200,7 @@ class SourceSupplier with ChangeNotifier implements Disposable {
 
   @override
   Future<void> dispose() async {
+    _disposed = true;
     if (!tok.isDisposed) {
       await tok.cancel();
       tok.dispose();
