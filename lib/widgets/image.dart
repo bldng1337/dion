@@ -8,6 +8,7 @@ import 'package:dionysos/service/extension.dart'
     hide Alignment, CrossAxisAlignment, MainAxisSize, StackFit;
 import 'package:dionysos/service/image_store.dart';
 import 'package:dionysos/service/network.dart';
+import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/file_utils.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
@@ -167,7 +168,17 @@ class DionNetworkImage extends ImageProvider<DionNetworkImage> {
   });
 
   @override
-  int get hashCode => Object.hash(url, scale, width, height, httpHeaders);
+  int get hashCode => Object.hash(
+    url,
+    scale,
+    width,
+    height,
+    httpHeaders == null
+        ? null
+        : Object.hashAllUnordered(
+            httpHeaders!.entries.map((e) => Object.hash(e.key, e.value)),
+          ),
+  );
 
   @override
   bool operator ==(Object other) {
@@ -179,7 +190,7 @@ class DionNetworkImage extends ImageProvider<DionNetworkImage> {
         other.scale == scale &&
         other.width == width &&
         other.height == height &&
-        other.httpHeaders == httpHeaders;
+        mapEquals(other.httpHeaders, httpHeaders);
   }
 
   @override
@@ -369,20 +380,21 @@ class _DionImageState extends State<DionImage> with StateDisposeScopeMixin {
             1,
             4096,
           );
+    final provider = ResizeImage.resizeIfNeeded(
+      resolveCache(widget.cacheWidth),
+      resolveCache(widget.cacheHeight),
+      DionNetworkImage(
+        widget.imageUrl!,
+        width: width,
+        height: height,
+        httpHeaders: widget.httpHeaders,
+      ),
+    );
     return Image(
       key: _imageKey,
       // The default Image constructor has no cacheWidth/cacheHeight; the
       // decode bound goes through ResizeImage instead.
-      image: ResizeImage.resizeIfNeeded(
-        resolveCache(widget.cacheWidth),
-        resolveCache(widget.cacheHeight),
-        DionNetworkImage(
-          widget.imageUrl!,
-          width: width,
-          height: height,
-          httpHeaders: widget.httpHeaders,
-        ),
-      ),
+      image: provider,
       semanticLabel: widget.semanticLabel,
       filterQuality: widget.filterQuality ?? FilterQuality.high,
       width: width,
@@ -405,14 +417,7 @@ class _DionImageState extends State<DionImage> with StateDisposeScopeMixin {
               ErrorAction(
                 label: 'Try Again',
                 onTap: () async {
-                  PaintingBinding.instance.imageCache.evict(
-                    DionNetworkImage(
-                      widget.imageUrl!,
-                      width: width,
-                      height: height,
-                      httpHeaders: widget.httpHeaders,
-                    ),
-                  );
+                  await provider.evict();
                   await locate<CacheService>().imgcache.removeFile(
                     widget.imageUrl!,
                   );
@@ -457,7 +462,7 @@ class _DionImageState extends State<DionImage> with StateDisposeScopeMixin {
       return widget.loadingBuilder!(context);
     }
     return Container(
-      color: Colors.red,
+      color: context.surfaceMuted,
       width: widget.width ?? widget.height ?? 24,
       height: widget.height ?? widget.width ?? 24,
     ).applyShimmer(highlightColor: widget.color);
@@ -628,7 +633,7 @@ class _DionSvgImageState extends State<_DionSvgImage> {
       return widget.loadingBuilder!(context);
     }
     return Container(
-      color: Colors.red,
+      color: context.surfaceMuted,
       width: widget.width ?? widget.height ?? 24,
       height: widget.height ?? widget.width ?? 24,
     ).applyShimmer(highlightColor: widget.color);
