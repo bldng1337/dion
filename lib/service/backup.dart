@@ -26,12 +26,21 @@ const archiveVersion = 3;
 
 const backupExtension = 'dpkg';
 
+ArchiveFile _requireFile(Archive archive, String name) {
+  final file = archive.findFile(name);
+  if (file == null) {
+    throw FormatException('Backup is missing $name');
+  }
+  return file;
+}
+
 Map<String, dynamic> _readJsonMap(Archive archive, String name) =>
-    json.decode(utf8.decode(archive.findFile(name)!.content))
+    json.decode(utf8.decode(_requireFile(archive, name).content))
         as Map<String, dynamic>;
 
 List<dynamic> _readJsonList(Archive archive, String name) =>
-    json.decode(utf8.decode(archive.findFile(name)!.content)) as List<dynamic>;
+    json.decode(utf8.decode(_requireFile(archive, name).content))
+        as List<dynamic>;
 
 // The settings tree is a lazy top-level final; referencing it builds every
 // preference-backed Setting and registers it in preferenceCollection.
@@ -133,7 +142,9 @@ Future<void> _restoreEntries(
       categoriesByName,
     );
     final entryData = await EntrySaved.fromJson(entry);
-    await db.updateEntry(entryData);
+    // fromJson marks the scope as persisted, so updateEntry would not report
+    // the restored entry as added.
+    await db.addEntry(entryData);
   }
 }
 
