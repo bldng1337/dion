@@ -67,7 +67,7 @@ class EntryDetailedImpl implements EntryDetailed {
   @override
   String get url => entry.url;
   @override
-  String get title => entry.titles.first;
+  String get title => entry.titles.firstOrNull ?? '';
   @override
   List<String> get titles => entry.titles;
   @override
@@ -178,7 +178,7 @@ class EntryDetailedImpl implements EntryDetailed {
       'entry': rust.Entry(
         id: entry.id,
         url: entry.url,
-        title: entry.titles.first,
+        title: entry.titles.firstOrNull ?? '',
         mediaType: entry.mediaType,
         cover: entry.cover,
         author: entry.author,

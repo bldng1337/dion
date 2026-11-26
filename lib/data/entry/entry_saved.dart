@@ -496,7 +496,7 @@ class EntrySaved
   @override
   String get url => entry.url;
   @override
-  String get title => overrides.title ?? entry.titles.first;
+  String get title => overrides.title ?? entry.titles.firstOrNull ?? '';
   @override
   List<String>? get titles => overrides.applyTitles(entry.titles);
   @override
