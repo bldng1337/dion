@@ -309,9 +309,7 @@ class InternetFile {
   }
 
   static final _bandwidth = RegExp(r'[:,]BANDWIDTH=(\d+)');
-  static final _renditionGroups = RegExp(
-    '(?:AUDIO|VIDEO|SUBTITLES)="([^"]*)"',
-  );
+  static final _renditionGroups = RegExp('(?:AUDIO|VIDEO|SUBTITLES)="([^"]*)"');
   static final _groupId = RegExp('GROUP-ID="([^"]*)"');
 
   @visibleForTesting
@@ -354,7 +352,7 @@ class InternetFile {
   ) {
     if (onReceiveProgress == null) return null;
     return (count, total) {
-      if (total < 0) return;
+      if (total <= 0) return;
       onReceiveProgress(count / total);
     };
   }
@@ -383,19 +381,13 @@ class InternetFile {
 
   static String? _parseFilename(String url) {
     var link = url;
-    final params = link.lastIndexOf('?');
+    final params = link.indexOf('?');
     if (params != -1) {
       link = link.substring(0, params);
     }
-    var dotIndex = link.lastIndexOf('.');
-    if (dotIndex == -1) {
-      dotIndex = link.length;
-    }
-    final lastSlash = link.lastIndexOf('/');
-    if (lastSlash == -1) {
-      return link.substring(0, dotIndex);
-    }
-    return link.substring(lastSlash + 1, dotIndex);
+    final name = link.substring(link.lastIndexOf('/') + 1);
+    final dotIndex = name.lastIndexOf('.');
+    return dotIndex <= 0 ? name : name.substring(0, dotIndex);
   }
 }
 
