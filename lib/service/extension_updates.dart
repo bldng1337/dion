@@ -30,49 +30,74 @@ class ExtensionUpdateJob extends PeriodicJob {
 
   @override
   Future<void> run(PeriodicJobContext ctx) async {
-    final sourceExt = locate<ExtensionService>();
     final repos = settings.extension.repositories.value;
     if (repos.isEmpty) return;
-
-    final installed = sourceExt.getExtensions().toList(growable: false);
-    final installedIds = installed.map((e) => e.id).toSet();
-
-    for (final (repoIndex, repoUrl) in repos.indexed) {
-      final repoProgress = repoIndex / repos.length;
+    final installed = {
+      for (final e in locate<ExtensionService>().getExtensions()) e.id: e,
+    };
+    final updates = await _collectUpdates(
+      repos,
+      onPage: (repoIndex, repoUrl, page) => ctx.update(
+        'Checking $repoUrl (page $page)',
+        progress:
+            repoIndex / repos.length +
+            (page - 1) / _maxPagesPerRepo / repos.length,
+      ),
+    );
+    for (final remote in updates.values) {
+      final inst = installed[remote.id];
+      if (inst == null) continue;
       try {
-        final repo = await sourceExt.getRepo(repoUrl);
-        for (var page = 1; page <= _maxPagesPerRepo; page++) {
-          ctx.update(
-            'Checking $repoUrl (page $page)',
-            progress:
-                repoProgress + (page - 1) / _maxPagesPerRepo / repos.length,
+        if (await declaresNewPermissions(remote, inst)) {
+          logger.i(
+            'Extension ${remote.id} ${remote.version} requires new permissions; skipping auto-update',
           );
-          final res = await repo.browse(page: page);
-          if (res.isEmpty) break;
-          for (final remote in res) {
-            if (installedIds.contains(remote.id)) {
-              final inst = installed.firstWhere((e) => e.id == remote.id);
-              if (parseVersion(remote.version) > inst.version) {
-                if (await declaresNewPermissions(remote, inst)) {
-                  logger.i(
-                    'Extension ${remote.id} ${remote.version} requires new permissions; skipping auto-update',
-                  );
-                  continue;
-                }
-                logger.i(
-                  'Updating extension ${remote.id} from ${inst.version} to ${remote.version}',
-                );
-                ctx.update('Updating ${remote.id}');
-                await remote.install();
-              }
-            }
-          }
+          continue;
         }
+        logger.i(
+          'Updating extension ${remote.id} from ${inst.version} to ${remote.version}',
+        );
+        ctx.update('Updating ${remote.id}');
+        await remote.install();
       } catch (e) {
-        logger.e('Update check failed for $repoUrl', error: e);
+        logger.e('Updating extension ${remote.id} failed', error: e);
       }
     }
   }
+}
+
+Future<Map<String, RemoteExtension>> _collectUpdates(
+  List<String> repos, {
+  void Function(int repoIndex, String repoUrl, int page)? onPage,
+}) async {
+  final sourceExt = locate<ExtensionService>();
+  final installed = {
+    for (final e in sourceExt.getExtensions()) e.id: e.version,
+  };
+  final found = <String, RemoteExtension>{};
+  for (final (repoIndex, repoUrl) in repos.indexed) {
+    try {
+      final repo = await sourceExt.getRepo(repoUrl);
+      for (var page = 1; page <= _maxPagesPerRepo; page++) {
+        onPage?.call(repoIndex, repoUrl, page);
+        final res = await repo.browse(page: page);
+        if (res.isEmpty) break;
+        for (final remote in res) {
+          if (!remote.compatible) continue;
+          final current = installed[remote.id];
+          if (current == null) continue;
+          final version = parseVersion(remote.version);
+          if (version <= current) continue;
+          final best = found[remote.id];
+          if (best != null && parseVersion(best.version) >= version) continue;
+          found[remote.id] = remote;
+        }
+      }
+    } catch (e) {
+      logger.e('Update check failed for $repoUrl', error: e);
+    }
+  }
+  return found;
 }
 
 class ExtensionUpdateService {
@@ -108,35 +133,9 @@ class ExtensionUpdateService {
   }
 
   Future<Map<String, RemoteExtension>> _findUpdates() async {
-    final sourceExt = locate<ExtensionService>();
     final repos = settings.extension.repositories.value;
     if (repos.isEmpty) return {};
-
-    final installed = sourceExt.getExtensions().toList(growable: false);
-    final installedIds = installed.map((e) => e.id).toSet();
-    final Map<String, RemoteExtension> found = {};
-
-    for (final repoUrl in repos) {
-      try {
-        final repo = await sourceExt.getRepo(repoUrl);
-        for (var page = 1; page <= _maxPagesPerRepo; page++) {
-          final res = await repo.browse(page: page);
-          if (res.isEmpty) break;
-          for (final remote in res) {
-            if (installedIds.contains(remote.id)) {
-              final inst = installed.firstWhere((e) => e.id == remote.id);
-              if (parseVersion(remote.version) > inst.version) {
-                found[remote.id] = remote;
-              }
-            }
-          }
-        }
-      } catch (e) {
-        logger.e('Update check failed for $repoUrl', error: e);
-      }
-    }
-
-    return found;
+    return _collectUpdates(repos);
   }
 
   Future<RemoteExtension?> findInRepos(String id) async {
