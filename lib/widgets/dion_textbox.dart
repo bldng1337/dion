@@ -53,6 +53,7 @@ class DionTextbox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final obscure = obscureText ?? false;
     return TextField(
       controller: controller,
       onChanged: onChanged,
@@ -62,12 +63,12 @@ class DionTextbox extends StatelessWidget {
       enabled: enabled,
       keyboardType: keyboardType,
       textCapitalization: textCapitalization ?? TextCapitalization.none,
-      maxLines: maxLines,
-      minLines: minLines,
+      maxLines: obscure ? 1 : maxLines,
+      minLines: obscure ? null : minLines,
       textAlignVertical: textAlignVertical,
       // buildCounter: buildCounter,
       inputFormatters: inputFormatters,
-      obscureText: obscureText ?? false,
+      obscureText: obscure,
       autocorrect: autocorrect ?? true,
       smartDashesType: smartDashesType,
       smartQuotesType: smartQuotesType,
