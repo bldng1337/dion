@@ -68,9 +68,11 @@ class DionIconbutton extends StatelessWidget {
         builder: (context, _, setFuture) => IconButton(
           icon: icon ?? const Icon(Icons.question_mark),
           tooltip: tooltip,
-          onPressed: () {
-            setFuture(onPressed?.call());
-          },
+          onPressed: onPressed == null
+              ? null
+              : () {
+                  setFuture(onPressed!.call());
+                },
           onLongPress: onLongPress == null
               ? null
               : () {
