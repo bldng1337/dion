@@ -91,8 +91,9 @@ class _BindingDispatcherState extends State<BindingDispatcher>
   }
 
   InputZone _zoneOf(Offset? local) {
-    final size = _size ?? Size.zero;
     if (local == null) return InputZone.full;
+    final box = _gestureKey.currentContext?.findRenderObject() as RenderBox?;
+    final size = box?.hasSize ?? false ? box!.size : (_size ?? Size.zero);
     return InputZone.fromPosition(local, size);
   }
 
