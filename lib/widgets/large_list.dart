@@ -100,6 +100,8 @@ class HugeListViewState<T> extends State<HugeListView<T>>
   dynamic error;
   bool _frameCallbackInProgress = false;
 
+  final _loading = <int>{};
+
   @override
   void initState() {
     super.initState();
@@ -157,9 +159,7 @@ class HugeListViewState<T> extends State<HugeListView<T>>
                 return widget.errorBuilder?.call(
                       context,
                       pageListItem.error,
-                      () {
-                        _doReload(index);
-                      },
+                      () => _retry(index),
                     ) ??
                     SizedBox(
                       height: context.height,
@@ -168,7 +168,7 @@ class HugeListViewState<T> extends State<HugeListView<T>>
                         actions: [
                           ErrorAction(
                             label: 'Retry',
-                            onTap: () => _doReload(index),
+                            onTap: () => _retry(index),
                           ),
                         ],
                       ),
@@ -192,10 +192,13 @@ class HugeListViewState<T> extends State<HugeListView<T>>
               );
             }
             if (!Scrollable.recommendDeferredLoadingForContext(context)) {
-              cache //
-                  .get(index, ifAbsent: _loadPage)
-                  .then(_reload)
-                  .catchError(_error);
+              if (_loading.add(index)) {
+                cache // Only reload once
+                    .get(index, ifAbsent: _loadPage)
+                    .then(_reload)
+                    .catchError(_error)
+                    .whenComplete(() => _loading.remove(index));
+              }
             } else if (!_frameCallbackInProgress) {
               _frameCallbackInProgress = true;
               SchedulerBinding.instance.scheduleFrameCallback(
@@ -246,8 +249,9 @@ class HugeListViewState<T> extends State<HugeListView<T>>
   }
 
   void _error(dynamic e, StackTrace stackTrace) {
+    if (!mounted) return;
     if (widget.errorBuilder == null) throw e as Object;
-    if (mounted) setState(() => error = e);
+    setState(() => error = e);
   }
 
   void _reload(ListItem<T>? value) => _doReload(value?.index ?? 0);
@@ -266,6 +270,11 @@ class HugeListViewState<T> extends State<HugeListView<T>>
 
   void _doReload(int index) {
     if (mounted) setState(() {});
+  }
+
+  void _retry(int index) {
+    cache.invalidate(index);
+    _doReload(index);
   }
 
   // void _invalidateCache() {
