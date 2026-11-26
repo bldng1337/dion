@@ -111,7 +111,12 @@ class DionTextbutton extends StatelessWidget {
             alignment: Alignment.center,
             children: [
               Opacity(opacity: 0.3, child: child),
-              const DionProgressBar(color: Colors.white, size: 16),
+              DionProgressBar(
+                color: type == ButtonType.filled
+                    ? context.theme.colorScheme.onPrimary
+                    : context.theme.colorScheme.primary,
+                size: 16,
+              ),
             ],
           ),
         ),
