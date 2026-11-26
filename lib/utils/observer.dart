@@ -6,6 +6,7 @@ class Observer implements Disposable {
   final Function() callback;
   final bool callIndirectly;
   Listenable listener;
+  bool _disposed = false;
   Observer(
     this.callback,
     this.listener, {
@@ -19,9 +20,11 @@ class Observer implements Disposable {
   }
 
   void _call() {
+    if (_disposed) return;
     if (callIndirectly) {
       final binding = WidgetsBinding.instance;
       binding.addPostFrameCallback((_) {
+        if (_disposed) return;
         callback();
       });
       binding.ensureVisualUpdate();
@@ -31,7 +34,7 @@ class Observer implements Disposable {
   }
 
   void swapListener(Listenable newListener) {
-    if (listener == newListener) return;
+    if (_disposed || listener == newListener) return;
     listener.removeListener(_call);
     listener = newListener;
     listener.addListener(_call);
@@ -44,20 +47,16 @@ class Observer implements Disposable {
 
   @override
   Future<void> dispose() {
+    _disposed = true;
     listener.removeListener(_call);
     return Future.value();
   }
 }
 
 class KeyObserver implements Disposable {
-  final Function(KeyEvent event) callback;
+  final bool Function(KeyEvent event) callback;
   KeyObserver(this.callback) {
-    HardwareKeyboard.instance.addHandler(_handleKey);
-  }
-
-  bool _handleKey(KeyEvent event) {
-    callback(event);
-    return false;
+    HardwareKeyboard.instance.addHandler(callback);
   }
 
   @override
@@ -67,7 +66,7 @@ class KeyObserver implements Disposable {
 
   @override
   Future<void> dispose() {
-    HardwareKeyboard.instance.removeHandler(_handleKey);
+    HardwareKeyboard.instance.removeHandler(callback);
     return Future.value();
   }
 }
