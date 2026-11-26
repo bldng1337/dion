@@ -9,6 +9,7 @@ import 'package:dionysos/routes.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/utils/debounce.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/dispose_after_frame.dart';
 import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
@@ -126,7 +127,7 @@ class _LibraryState extends State<Library> with StateDisposeScopeMixin {
   void _exitSearch() {
     _debounce?.cancel();
     _debounce = null;
-    _searchController?.dispose();
+    disposeAfterFrame(_searchController);
     _searchController = null;
     setState(() {
       _searching = false;
@@ -140,7 +141,7 @@ class _LibraryState extends State<Library> with StateDisposeScopeMixin {
     final trimmed = query.trim();
     if (trimmed == _query) return;
     _query = trimmed;
-    _searchController?.dispose();
+    disposeAfterFrame(_searchController);
     if (trimmed.isEmpty) {
       _searchController = null;
       setState(() {});

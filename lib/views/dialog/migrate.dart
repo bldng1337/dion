@@ -121,7 +121,7 @@ class _MigrateEntryPageState extends State<MigrateEntryPage>
   @override
   Future<void> refresh() async {
     if (!mounted) return;
-    datacontroller?.dispose();
+    disposeAfterFrame(datacontroller);
     final query = lastquery;
     setState(() {
       if (query == null || query.isEmpty) {
@@ -151,7 +151,7 @@ class _MigrateEntryPageState extends State<MigrateEntryPage>
     final trimmed = query.trim();
     if (trimmed == (lastquery ?? '')) return;
     lastquery = trimmed;
-    datacontroller?.dispose();
+    disposeAfterFrame(datacontroller);
     if (trimmed.isEmpty) {
       datacontroller = null;
       setState(() {});

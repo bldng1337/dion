@@ -14,6 +14,7 @@ import 'package:dionysos/service/extension.dart'
         TextStyle,
         WrapAlignment;
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/dispose_after_frame.dart';
 import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
@@ -50,7 +51,7 @@ class _BrowseState extends State<Browse>
   @override
   Future<void> refresh() async {
     if (!mounted) return;
-    datacontroller.dispose();
+    disposeAfterFrame(datacontroller);
     setState(() {
       datacontroller = DataSourceController<Entry>(
         extensions.map((e) => e.browse()).toList(),

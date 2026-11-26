@@ -667,7 +667,7 @@ class _CustomFeedState extends State<CustomFeed> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.feed.data != widget.feed.data ||
         oldWidget.feed.handler != widget.feed.handler) {
-      controller.dispose();
+      disposeAfterFrame(controller);
       initController();
     }
   }

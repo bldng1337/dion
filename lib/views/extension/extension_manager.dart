@@ -521,7 +521,7 @@ class _ExtensionCatalogState extends State<ExtensionCatalog>
   }
 
   void _rebuildController() {
-    _controller?.dispose();
+    disposeAfterFrame(_controller);
     _controller = null;
     if (_updatesOnly) {
       return;
