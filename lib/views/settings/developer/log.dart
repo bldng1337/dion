@@ -212,7 +212,10 @@ class _LogViewState extends State<LogView> {
                           // Show newest first
                           final record =
                               filteredLogs[filteredLogs.length - 1 - index];
-                          return _LogItem(record: record);
+                          return _LogItem(
+                            key: ObjectKey(record),
+                            record: record,
+                          );
                         },
                       );
                     },
@@ -227,7 +230,7 @@ class _LogViewState extends State<LogView> {
 class _LogItem extends StatefulWidget {
   final LogRecord record;
 
-  const _LogItem({required this.record});
+  const _LogItem({super.key, required this.record});
 
   @override
   State<_LogItem> createState() => _LogItemState();
