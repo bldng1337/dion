@@ -127,6 +127,14 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
           }
           return;
         }
+        if ((source.source as Source_Audio).sources.isEmpty) {
+          if (mounted) {
+            setState(() {
+              exception = Exception('The extension returned no audio streams');
+            });
+          }
+          return;
+        }
         final startduration = source.episode.data.finished
             ? Duration.zero
             : Duration(
@@ -281,6 +289,9 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
 
   @override
   void initState() {
+    scope.addDispose(() async {
+      await player?.dispose();
+    });
     streamIndex.disposedBy(scope);
     initPlayer();
     super.initState();
@@ -289,7 +300,6 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
   @override
   void dispose() {
     widget.source.episode.save();
-    player?.dispose();
     super.dispose();
   }
 
@@ -601,8 +611,9 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
                                 if (mounted) {
                                   widget.source.episode.goPrev(widget.source);
                                 }
+                                return;
                               }
-                              player.previous();
+                              await player.previous();
                             },
                           ),
                           DionIconbutton(
@@ -650,8 +661,9 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
                                 if (mounted) {
                                   widget.source.episode.goNext(widget.source);
                                 }
+                                return;
                               }
-                              player.next();
+                              await player.next();
                             },
                           ),
                           if (currentAudio!.sources.length > 1)
