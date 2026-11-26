@@ -1,5 +1,7 @@
+import 'package:dionysos/utils/cache.dart';
 import 'package:flutter/widgets.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:inline_result/inline_result.dart';
 import 'package:system_fonts/system_fonts.dart';
 
 enum FontType { google, system }
@@ -33,7 +35,16 @@ class Font {
     }
   }
 
-  Future<TextStyle> toTextStyle() async {
+  static final _styles = DionMapCache<Font, TextStyle>.fromsize(
+    maximumSize: 10,
+    loader: (font) => font._loadTextStyle(),
+  );
+
+  Future<TextStyle> toTextStyle() {
+    return _styles.get(this).getOrThrow;
+  }
+
+  Future<TextStyle> _loadTextStyle() async {
     switch (type) {
       case FontType.system:
         return TextStyle(fontFamily: await SystemFonts().loadFont(name));
