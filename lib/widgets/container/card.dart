@@ -53,6 +53,8 @@ class Card extends StatelessWidget {
             httpHeaders: httpHeaders,
             width: width,
             height: height,
+            cacheWidth: width,
+            cacheHeight: height,
             errorWidget: Icon(Icons.image, size: min(width, height)),
             boxFit: BoxFit.cover,
           ),
@@ -135,7 +137,6 @@ class Card extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ClipRRect(
-      clipBehavior: Clip.antiAliasWithSaveLayer,
       borderRadius: BorderRadius.circular(DionRadius.sm),
       child: onTap != null
           ? Clickable(onTap: onTap, child: buildCard(context))
@@ -258,6 +259,8 @@ class EntryCard extends StatelessWidget {
           Text(
             entry.title.trim(),
             style: context.textTheme.titleSmall?.copyWith(color: Colors.white),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
           ).paddingOnly(bottom: 5, left: 5),
         ],
       ),
