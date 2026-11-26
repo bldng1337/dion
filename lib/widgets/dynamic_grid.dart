@@ -637,25 +637,39 @@ class DynamicGrid<T> extends StatefulWidget {
   _DynamicGridState createState() => _DynamicGridState<T>();
 }
 
+mixin _DeferredLoadMore<W extends StatefulWidget> on State<W> {
+  bool _loadScheduled = false;
+
+  Future<void> loadMore();
+
+  void scheduleLoadMore() {
+    if (_loadScheduled) return;
+    _loadScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadScheduled = false;
+      if (mounted) loadMore();
+    });
+  }
+}
+
 class _DynamicGridState<T> extends State<DynamicGrid<T>>
-    with StateDisposeScopeMixin {
+    with StateDisposeScopeMixin, _DeferredLoadMore {
   late final ScrollController controller;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (controller.hasClients) {
-      // if (widget.controller.items.isEmpty) {
-      //   widget.controller.requestMore();
-      // }
-      controller.jumpTo(0);
+  void didUpdateWidget(DynamicGrid<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Only a new result set starts from the top
+    if (widget.controller != oldWidget.controller) {
+      if (controller.hasClients) controller.jumpTo(0);
+      scheduleLoadMore();
     }
   }
 
   @override
   void initState() {
     controller = ScrollController()..disposedBy(scope);
-    loadMore();
+    scheduleLoadMore();
     Observer(
       loadMore,
       controller,
@@ -665,6 +679,7 @@ class _DynamicGridState<T> extends State<DynamicGrid<T>>
     super.initState();
   }
 
+  @override
   Future<void> loadMore() async {
     while (shouldrequest) {
       await widget.controller.requestMore();
@@ -822,7 +837,7 @@ class DynamicList<T> extends StatefulWidget {
 }
 
 class _DynamicListState<T> extends State<DynamicList<T>>
-    with StateDisposeScopeMixin {
+    with StateDisposeScopeMixin, _DeferredLoadMore {
   late final Observer controllerObserver;
   late final ScrollController controller;
 
@@ -834,7 +849,7 @@ class _DynamicListState<T> extends State<DynamicList<T>>
         setState(() {});
       }
     }, widget.controller)..disposedBy(scope);
-    loadMore();
+    scheduleLoadMore();
     Observer(
       loadMore,
       controller,
@@ -858,6 +873,7 @@ class _DynamicListState<T> extends State<DynamicList<T>>
     }
   }
 
+  @override
   Future<void> loadMore() async {
     while (shouldrequest) {
       await widget.controller.requestMore();
@@ -876,7 +892,7 @@ class _DynamicListState<T> extends State<DynamicList<T>>
 
   @override
   Widget build(BuildContext context) {
-    loadMore();
+    scheduleLoadMore();
     final filter = widget.filter;
     final items = widget.controller.items
         .where(
@@ -971,7 +987,7 @@ class DynamicListSeperated<T> extends StatefulWidget {
 }
 
 class _DynamicListSeperatedState<T> extends State<DynamicListSeperated<T>>
-    with StateDisposeScopeMixin {
+    with StateDisposeScopeMixin, _DeferredLoadMore {
   late final ScrollController controller;
   late final Observer controllerObserver;
 
@@ -983,7 +999,7 @@ class _DynamicListSeperatedState<T> extends State<DynamicListSeperated<T>>
         setState(() {});
       }
     }, widget.controller)..disposedBy(scope);
-    loadMore();
+    scheduleLoadMore();
     Observer(
       loadMore,
       controller,
@@ -1007,6 +1023,7 @@ class _DynamicListSeperatedState<T> extends State<DynamicListSeperated<T>>
     }
   }
 
+  @override
   Future<void> loadMore() async {
     while (shouldrequest) {
       await widget.controller.requestMore();
@@ -1025,7 +1042,7 @@ class _DynamicListSeperatedState<T> extends State<DynamicListSeperated<T>>
 
   @override
   Widget build(BuildContext context) {
-    loadMore();
+    scheduleLoadMore();
     final items = widget.showDataSources
         ? widget.controller.items
               .where((r) => r.isSuccess)
