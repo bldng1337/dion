@@ -1,4 +1,3 @@
-import 'package:awesome_extensions/awesome_extensions.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:flutter/material.dart';
 
@@ -32,11 +31,25 @@ Size getTextSize(
     textAlign: textAlign ?? TextAlign.start,
     textDirection: TextDirection.ltr,
   )..layout(maxWidth: width ?? double.infinity);
-  return textPainter.size;
+  final size = textPainter.size;
+  textPainter.dispose();
+  return size;
 }
 
 class _FoldabletextState extends State<Foldabletext> {
   bool _isExpanded = false;
+
+  Widget _toggle(Widget child, StateSetter setState) {
+    return Semantics(
+      button: true,
+      expanded: _isExpanded,
+      child: InkWell(
+        onTap: () => setState(() => _isExpanded = !_isExpanded),
+        child: child,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
@@ -53,61 +66,56 @@ class _FoldabletextState extends State<Foldabletext> {
         if (textSize > maxHeight) {
           if (!widget.animate) {
             return StatefulBuilder(
-              builder: (context, setState) =>
-                  (!_isExpanded
-                          ? Column(
-                              children: [
-                                Text(
-                                  widget.text,
-                                  maxLines: widget.maxLines,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: widget.style,
-                                  textAlign: widget.textAlign,
-                                ),
-                                const Icon(Icons.keyboard_arrow_down, size: 24),
-                              ],
-                            )
-                          : Text(
-                              widget.text,
-                              style: widget.style,
-                              textAlign: widget.textAlign,
-                            ))
-                      .onTap(
-                        () => setState(() {
-                          _isExpanded = !_isExpanded;
-                        }),
-                      ),
+              builder: (context, setState) => _toggle(
+                (!_isExpanded
+                    ? Column(
+                        children: [
+                          Text(
+                            widget.text,
+                            maxLines: widget.maxLines,
+                            overflow: TextOverflow.ellipsis,
+                            style: widget.style,
+                            textAlign: widget.textAlign,
+                          ),
+                          const Icon(Icons.keyboard_arrow_down, size: 24),
+                        ],
+                      )
+                    : Text(
+                        widget.text,
+                        style: widget.style,
+                        textAlign: widget.textAlign,
+                      )),
+                setState,
+              ),
             );
           }
           return StatefulBuilder(
-            builder: (context, setState) =>
-                AnimatedCrossFade(
-                  duration: DionDuration.normal,
-                  crossFadeState: _isExpanded
-                      ? CrossFadeState.showSecond
-                      : CrossFadeState.showFirst,
-                  firstChild: Column(
-                    children: [
-                      Text(
-                        widget.text,
-                        maxLines: widget.maxLines,
-                        overflow: TextOverflow.ellipsis,
-                        style: widget.style,
-                        textAlign: widget.textAlign,
-                      ),
-                      const Icon(Icons.keyboard_arrow_down, size: 24),
-                    ],
-                  ),
-                  secondChild: Text(
-                    widget.text,
-                    style: widget.style,
-                    textAlign: widget.textAlign,
-                  ),
-                ).onTap(
-                  () => setState(() {
-                    _isExpanded = !_isExpanded;
-                  }),
+            builder: (context, setState) => _toggle(
+              AnimatedCrossFade(
+                duration: DionDuration.normal,
+                crossFadeState: _isExpanded
+                    ? CrossFadeState.showSecond
+                    : CrossFadeState.showFirst,
+                firstChild: Column(
+                  children: [
+                    Text(
+                      widget.text,
+                      maxLines: widget.maxLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: widget.style,
+                      textAlign: widget.textAlign,
+                    ),
+                    const Icon(Icons.keyboard_arrow_down, size: 24),
+                  ],
                 ),
+                secondChild: Text(
+                  widget.text,
+                  style: widget.style,
+                  textAlign: widget.textAlign,
+                ),
+              ),
+              setState,
+            ),
           );
         }
         return Text(
