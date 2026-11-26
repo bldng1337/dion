@@ -190,7 +190,9 @@ class AudioPlayerHandler extends BaseAudioHandler implements Disposable {
     );
     _streamSubs.add(
       player.stream.duration.listen((event) {
-        mediaItem.add(mediaItem.value!.copyWith(duration: event));
+        final item = mediaItem.value;
+        if (item == null) return;
+        mediaItem.add(item.copyWith(duration: event));
       }),
     );
     source.addListener(_publishMediaFromSource);
