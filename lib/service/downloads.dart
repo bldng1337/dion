@@ -68,7 +68,8 @@ class DownloadTask extends Task {
 
   final Episode episode;
   final Directory _dir;
-  final CancelToken token = CancelToken();
+
+  CancelToken? _token;
   final rhttp.CancelToken rhttpToken = rhttp.CancelToken();
   DownloadTask(this.ep)
     : episode = ep.episode,
@@ -289,10 +290,20 @@ class DownloadTask extends Task {
 
   @override
   Future<void> onRun() async {
-    if (token.isDisposed) return;
     if (rhttpToken.isCancelled) return;
+    final token = _token = CancelToken();
+    try {
+      await _download(token);
+    } finally {
+      _token = null;
+      if (!token.isDisposed) token.dispose();
+    }
+  }
+
+  Future<void> _download(CancelToken token) async {
     final download = locate<DownloadService>();
     await download._ratelimitFor(ep).acquire();
+    if (rhttpToken.isCancelled) return;
     final position = ep.entry.episodes.indexWhere(
       (e) => e.id.uid == episode.id.uid,
     );
@@ -418,7 +429,10 @@ class DownloadTask extends Task {
         }
       case final Source_Video data:
         status = 'Downloading Video';
-        final source = data.sources[0];
+        final source = data.sources.firstOrNull;
+        if (source == null) {
+          throw StateError('The extension returned no video streams');
+        }
         final media = await InternetFile.downloadMedia(
           source.url.url,
           InternetFile.fromURI(source.url.url, dir, filename: 'video'),
@@ -436,7 +450,10 @@ class DownloadTask extends Task {
         index['subtitles'] = await _downloadSubtitles(dir, data.sub);
       case final Source_Audio data:
         status = 'Downloading Audio';
-        final source = data.sources[0];
+        final source = data.sources.firstOrNull;
+        if (source == null) {
+          throw StateError('The extension returned no audio streams');
+        }
         final media = await InternetFile.downloadMedia(
           source.url.url,
           InternetFile.fromURI(source.url.url, dir, filename: 'audio'),
@@ -474,9 +491,16 @@ class DownloadTask extends Task {
 
   @override
   Future<void> onCancel() async {
-    token.cancel();
-    token.dispose();
-    rhttpToken.cancel();
+    final token = _token;
+    await Future.wait([
+      if (token != null && !token.isDisposed) token.cancel(),
+      rhttpToken.cancel(),
+    ]);
+    try {
+      await task;
+    } catch (_) {
+      // The cancellation surfacing; Task.run handles it.
+    }
     // Task.run deliberately skips onFailed when a task is cancelled, so the
     // partial download directory has to be removed here; otherwise it would
     // be mistaken for a finished download.
@@ -541,7 +565,14 @@ class DownloadService {
 
   // Bumped whenever downloads change on disk, so consumers can cache
   // state derived from [downloadedEntryKeys].
-  int downloadsRevision = 0;
+  int _downloadsRevision = 0;
+  int get downloadsRevision => _downloadsRevision;
+  set downloadsRevision(int value) {
+    _downloadsRevision = value;
+    _revisionChanges.add(null);
+  }
+
+  final _revisionChanges = StreamController<void>.broadcast();
 
   /// Task starts are paced per extension so one source's politeness delay
   /// doesn't throttle unrelated extensions.
@@ -593,6 +624,11 @@ class DownloadService {
           continue;
         }
         final mngr = locate<TaskManager>();
+        final queued = mngr.getTask(
+          (e) => e is DownloadTask && e.matches(ep),
+          categoryids: ['download', ep.extensionid],
+        );
+        if (queued != null) continue;
         mngr.root
             .createOrGetCategory('download', 'Download', concurrency: null)
             .createOrGetCategory(
@@ -627,7 +663,7 @@ class DownloadService {
       (e) => e is DownloadTask && e.matches(ep),
       categoryids: ['download', ep.extensionid],
     );
-    StreamSubscription<FileSystemEvent>? filewatcher;
+    StreamSubscription<void>? filewatcher;
     // Cancelling the subscription does not close the controller, so
     // controller.isClosed is never true; track cancellation explicitly so
     // the async exists() check below does not install a watcher nobody
@@ -650,11 +686,14 @@ class DownloadService {
               filewatcher = null;
               if (index != null) {
                 controller.add(const DownloadStatus(Status.downloaded));
-                filewatcher = path.watch(events: FileSystemEvent.delete).listen(
-                  (event) {
+                var reported = false;
+                filewatcher = _revisionChanges.stream.listen((_) async {
+                  if (reported || await path.exists()) return;
+                  reported = true;
+                  if (!cancelled) {
                     controller.add(const DownloadStatus(Status.nodownload));
-                  },
-                );
+                  }
+                });
               } else {
                 controller.add(const DownloadStatus(Status.nodownload));
               }
@@ -773,9 +812,7 @@ class DownloadService {
   }
 
   static Directory _getDownloadPath(EpisodePath ep) {
-    return _entryDownloadPath(
-      ep.entry,
-    ).sub(pathEncode(ep.episode.id.uid));
+    return _entryDownloadPath(ep.entry).sub(pathEncode(ep.episode.id.uid));
   }
 
   static Directory _entryDownloadPath(EntryDetailed entry) {
@@ -955,10 +992,9 @@ class DownloadService {
 Set<String> _activeDownloadPaths() {
   if (!has<TaskManager>()) return const {};
   return {
-    for (final task
-        in locate<TaskManager>().root.traverseBreathFirst().expand(
-          (cat) => cat.tasks,
-        ))
+    for (final task in locate<TaskManager>().root.traverseBreathFirst().expand(
+      (cat) => cat.tasks,
+    ))
       if (task is DownloadTask && !task.finished) task._dir.path,
   };
 }
@@ -983,7 +1019,11 @@ Future<void> pruneHangingDownloads(EntryDetailed entry) async {
       locate<DownloadService>().downloadsRevision++;
     }
   } catch (e, stack) {
-    logger.w('Checking for hanging downloads failed', error: e, stackTrace: stack);
+    logger.w(
+      'Checking for hanging downloads failed',
+      error: e,
+      stackTrace: stack,
+    );
   }
 }
 
