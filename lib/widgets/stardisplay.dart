@@ -25,9 +25,10 @@ class Stardisplay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (fill >= 1) {
+    if (this.fill.isNaN || this.fill < 0) {
       return const SizedBox.shrink();
     }
+    final fill = this.fill.clamp(0.0, 1.0);
     return Semantics(
       label:
           semanticLabel ??
@@ -43,7 +44,7 @@ class Stardisplay extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: List.generate(
-            5,
+            maxstars,
             (index) => Icon(icon, size: width, color: bgcolor),
           ),
         ),
