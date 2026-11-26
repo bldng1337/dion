@@ -233,19 +233,37 @@ class _DionMultiDropdownState<T extends Object>
               .toList(),
           builder: (context, menucontroller, child) => DionTextbutton(
             type: widget.buttonType,
-            child: Row(
-              children: [
-                if (widget.defaultItem != null &&
-                    !controller.items.any((e) => e.selected))
-                  widget.defaultItem!,
-                ...controller.items
-                    .where((e) => e.selected)
-                    .map((e) => e.widget.paddingAll(10)),
-                if (widget.trailing != null) ...[
-                  const Spacer(),
-                  widget.trailing!,
-                ],
-              ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final items = Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (widget.defaultItem != null &&
+                        !controller.items.any((e) => e.selected))
+                      widget.defaultItem!,
+                    ...controller.items
+                        .where((e) => e.selected)
+                        .map((e) => e.widget.paddingAll(10)),
+                  ],
+                );
+                if (!constraints.hasBoundedWidth) {
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [items, ?widget.trailing],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: items,
+                      ),
+                    ),
+                    ?widget.trailing,
+                  ],
+                );
+              },
             ),
             onPressed: () {
               if (isMobilePlatform) {
