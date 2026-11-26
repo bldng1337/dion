@@ -168,10 +168,16 @@ class ErrorDisplay extends StatelessWidget {
     if (e == null) {
       return Container();
     }
-    if (logError) {
-      logger.e(message, error: e, stackTrace: s);
-    }
+    return _LogOnce(
+      error: e!,
+      stackTrace: s,
+      message: message,
+      enabled: logError,
+      child: _buildContent(context),
+    );
+  }
 
+  Widget _buildContent(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final maxWidth = constraints.maxWidth;
@@ -304,4 +310,49 @@ class ErrorDisplay extends StatelessWidget {
       },
     );
   }
+}
+
+/// Logs [error] when it is first shown instead of on every rebuild of the error display (layout changes, scrolling, theme). There should be a better way to do this
+class _LogOnce extends StatefulWidget {
+  final Object error;
+  final StackTrace? stackTrace;
+  final String? message;
+  final bool enabled;
+  final Widget child;
+  const _LogOnce({
+    required this.error,
+    required this.stackTrace,
+    required this.message,
+    required this.enabled,
+    required this.child,
+  });
+
+  @override
+  State<_LogOnce> createState() => _LogOnceState();
+}
+
+class _LogOnceState extends State<_LogOnce> {
+  void _log() {
+    if (!widget.enabled) return;
+    logger.e(
+      widget.message,
+      error: widget.error,
+      stackTrace: widget.stackTrace,
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _log();
+  }
+
+  @override
+  void didUpdateWidget(_LogOnce oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.error, widget.error)) _log();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
