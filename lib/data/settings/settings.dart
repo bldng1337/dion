@@ -128,8 +128,8 @@ class Setting<T, M extends SettingMetaData<T>> with ChangeNotifier {
   T get value => _value;
   set value(T v) {
     if (v == _value) return;
-    metadata.onChange(v);
     _value = v;
+    metadata.onChange(v);
     notifyListeners();
   }
 
