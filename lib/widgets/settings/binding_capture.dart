@@ -139,7 +139,6 @@ class _CaptureSurfaceState extends State<_CaptureSurface>
       widget.onCaptured(SwipeGesture(direction, zone: _zoneOf(_downLocal)));
     }
     _downGlobal = null;
-    _downLocal = null;
   }
 
   @override
