@@ -467,10 +467,13 @@ class Extension extends ChangeNotifier {
     }
     loading = true;
     notifyListeners();
-    await _proxy.setEnabled(enabled: false);
-    isenabled = false;
-    loading = false;
-    notifyListeners();
+    try {
+      await _proxy.setEnabled(enabled: false);
+      isenabled = false;
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
   }
 
   @override
