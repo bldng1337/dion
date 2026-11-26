@@ -100,8 +100,22 @@ Future<Directory> getBasePath() async {
 }
 
 String sanitizePathSegment(String segment) {
-  return segment
+  final sanitized = segment
       .trim()
-      .replaceAll(RegExp(r'[\\/:*?"<>| }{}\-,]'), '')
+      .replaceAll(RegExp(r'[\\/:*?"<>| }{}\-,\x00-\x1f]'), '')
       .replaceAll(RegExp('[_]{2,}'), '_');
+  // '', '.' and '..' would resolve to the directory itself or its parent.
+  if (RegExp(r'^\.*$').hasMatch(sanitized)) {
+    return '_${sanitized.length}';
+  }
+  return sanitized;
+}
+
+File? containedFile(Directory base, String relativePath) {
+  final root = p.normalize(base.absolute.path);
+  final target = p.normalize(p.join(root, relativePath));
+  if (!p.isWithin(root, target)) {
+    return null;
+  }
+  return File(target);
 }
