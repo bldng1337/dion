@@ -153,6 +153,8 @@ class LogStore extends ChangeNotifier {
   IOSink? _sink;
   int _bytesSinceOpen = 0;
   Future<void>? _initFuture;
+
+  bool _initialized = false;
   Future<void> _io = Future.value();
 
   /// Tag applied to records emitted from this isolate.
@@ -192,16 +194,18 @@ class LogStore extends ChangeNotifier {
         _records.insertAll(0, history);
         _sink = await _openSink();
       }
-      final pending = List.of(_pendingLines);
-      _pendingLines.clear();
-      for (final line in pending) {
-        _enqueueLine(line);
-      }
-      notifyListeners();
     } catch (e, stack) {
       // Logging must never break the app; degrade to memory-only.
       debugPrint('LogStore init failed: $e\n$stack');
+      _dir = null;
     }
+    final pending = List.of(_pendingLines);
+    _pendingLines.clear();
+    _initialized = true;
+    for (final line in pending) {
+      _enqueueLine(line);
+    }
+    notifyListeners();
   }
 
   File _fileFor(int index) =>
@@ -255,7 +259,7 @@ class LogStore extends ChangeNotifier {
     }
     _records.add(record);
     final line = jsonEncode(record.toMap());
-    if (_initFuture == null) {
+    if (!_initialized) {
       // Directory not opened yet; flush once init completes.
       _pendingLines.add(line);
     } else {
@@ -282,11 +286,8 @@ class LogStore extends ChangeNotifier {
         _bytesSinceOpen += line.length + 1;
         await _sink!.flush();
       } else {
-        final file = _fileFor(0);
-        if (await file.exists() && await file.length() >= rotateBytes) {
-          await _rotate();
-        }
-        await file.writeAsString('$line\n', mode: FileMode.append, flush: true);
+        await _fileFor(0)
+            .writeAsString('$line\n', mode: FileMode.append, flush: true);
       }
     } catch (e) {
       debugPrint('LogStore write failed: $e');
