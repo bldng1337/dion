@@ -33,6 +33,9 @@ class ImageStoreService {
   /// change on refresh or edit can schedule a prune of the replaced files.
   final _entrySignatures = <String, String>{};
 
+  final _storedAt = <String, DateTime>{};
+  static const _pruneGrace = Duration(minutes: 2);
+
   late final _pruneDebouncer = Debouncer(
     duration: const Duration(seconds: 5),
     action: () => unawaited(prune()),
@@ -149,14 +152,26 @@ class ImageStoreService {
     await _mutex.run('prune', () async {
       try {
         final referenced = await _collectReferences();
+        if (referenced == null) {
+          // Without the full reference set every file would look orphaned.
+          schedulePrune();
+          return;
+        }
+        final graceStart = DateTime.now().subtract(_pruneGrace);
         await for (final entity in dir.list()) {
           if (entity is! File) continue;
           final hash = fileNameToHash(entity.filename);
           // Not created by this store; leave it alone.
           if (hash == null || referenced.contains(hash)) continue;
           try {
-            await entity.delete();
-            _stored.remove(hash);
+            // Serialized with _store of the same hash so a concurrent store is not deleted halfway or right after it finished.
+            await _mutex.run(hash, () async {
+              final storedAt = _storedAt[hash];
+              if (storedAt != null && storedAt.isAfter(graceStart)) return;
+              await entity.delete();
+              _stored.remove(hash);
+              _storedAt.remove(hash);
+            });
           } catch (e, stack) {
             logger.w(
               'Failed to delete orphaned image ${entity.path}',
@@ -171,9 +186,11 @@ class ImageStoreService {
     });
   }
 
-  Future<Set<String>> _collectReferences() async {
+  Future<Set<String>?> _collectReferences() async {
     final hashes = <String>{};
-    if (!has<Database>() || !has<ExtensionService>()) return hashes;
+    if (!has<Database>() || !has<ExtensionService>()) return null;
+    final extensions = locate<ExtensionService>();
+    if (extensions.loading) return null;
     final seenEntries = <String>{};
     final urlsByEntry = await locate<Database>().getEntryImageUrls();
     for (final MapEntry(key: id, value: urls) in urlsByEntry.entries) {
@@ -187,7 +204,7 @@ class ImageStoreService {
       _entrySignatures[dbId] = imageSignature(entryHashes);
     }
     _entrySignatures.removeWhere((dbId, _) => !seenEntries.contains(dbId));
-    for (final ext in locate<ExtensionService>().getExtensions()) {
+    for (final ext in extensions.getExtensions()) {
       hashes.add(hashUrl(ext.data.icon));
     }
     return hashes;
@@ -219,10 +236,16 @@ class ImageStoreService {
   static String imageSignature(Set<String> hashes) =>
       (hashes.toList()..sort()).join(',');
 
+  void _markStored(String url) {
+    final hash = hashUrl(url);
+    _stored.add(hash);
+    _storedAt[hash] = DateTime.now();
+  }
+
   Future<File?> _store(String url, Map<String, String>? headers) async {
     final target = targetFile(url);
     if (await target.exists() && await target.length() > 0) {
-      _stored.add(hashUrl(url));
+      _markStored(url);
       return target;
     }
 
@@ -237,7 +260,7 @@ class ImageStoreService {
             await cached.exists() &&
             await cached.length() > 0) {
           await cached.copy(target.path);
-          _stored.add(hashUrl(url));
+          _markStored(url);
           return target;
         }
       } catch (e, stack) {
@@ -251,7 +274,7 @@ class ImageStoreService {
 
     try {
       await InternetFile.streamToFile(url, target, headers: headers);
-      _stored.add(hashUrl(url));
+      _markStored(url);
       return target;
     } catch (e, stack) {
       _failed.add(hashUrl(url));
