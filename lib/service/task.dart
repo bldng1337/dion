@@ -160,12 +160,24 @@ abstract class Task extends ChangeNotifier {
   void cancel() {
     if (!running || _cancelRequested) return;
     _cancelRequested = true;
-    onCancel().then((_) {
+    final runFuture = task;
+    unawaited(() async {
+      try {
+        await onCancel();
+      } catch (e, stack) {
+        logger.w('Cancelling task "$name" failed', error: e, stackTrace: stack);
+      }
+      // The concurrency slot stays taken until onRun has actually stopped releasing it earlier lets the next task overlap the cancelled one.
+      try {
+        await runFuture;
+      } catch (_) {
+        // Already reported by run().
+      }
       finished = true;
       running = false;
       notifyListeners();
       category?._dequeue(this);
-    });
+    }());
   }
 
   /// Removes a queued or failed task from its queue without running it.
@@ -213,8 +225,31 @@ class TaskManager extends ChangeNotifier {
   void _scheduleBackgroundSync() {
     _syncDebounce ??= Timer(_syncDelay, () {
       _syncDebounce = null;
-      unawaited(_syncBackgroundUi());
+      unawaited(_runBackgroundSync());
     });
+  }
+
+  bool _syncing = false;
+  bool _syncAgain = false;
+
+  /// Serializes [_syncBackgroundUi]: overlapping passes would publish their
+  /// notifications out of order, leaving a stale state on screen.
+  Future<void> _runBackgroundSync() async {
+    if (_syncing) {
+      _syncAgain = true;
+      return;
+    }
+    _syncing = true;
+    try {
+      do {
+        _syncAgain = false;
+        await _syncBackgroundUi();
+      } while (_syncAgain);
+    } catch (e, stack) {
+      logger.w('Task notification sync failed', error: e, stackTrace: stack);
+    } finally {
+      _syncing = false;
+    }
   }
 
   Future<void> _syncBackgroundUi() async {
@@ -327,7 +362,7 @@ class TaskManager extends ChangeNotifier {
       _foregroundServiceTransition = false;
       if (_resyncForegroundService) {
         _resyncForegroundService = false;
-        unawaited(_syncBackgroundUi());
+        unawaited(_runBackgroundSync());
       }
     }
   }
@@ -357,11 +392,7 @@ class TaskManager extends ChangeNotifier {
     }
 
     controller.onListen = () {
-      last = root
-          .traverseBreathFirst()
-          .where((cat) => cat.tasks.any(filter))
-          .map((cat) => cat.tasks.firstWhere(filter))
-          .firstOrNull;
+      last = getTask(filter, categoryids: categoryids);
       controller.add(last);
       addListener(callback);
       controller.onCancel = () {
@@ -377,14 +408,20 @@ class TaskManager extends ChangeNotifier {
           cat.tasks.where((e) => e.running).length +
           cat.children.map((e) => e._runningTasks).fold(0, (a, b) => a + b);
     }
+    bool hasFreeSlot(TaskCategory cat) {
+      for (TaskCategory? c = cat; c != null; c = c.parent) {
+        if (c.concurrency != null && c._runningTasks >= c.concurrency!) {
+          return false;
+        }
+      }
+      return true;
+    }
+
     root.traverseWhere((cat) {
-      if (cat.concurrency != null && cat._runningTasks >= cat.concurrency!) {
+      if (!hasFreeSlot(cat)) {
         return false;
       }
-      // Start as many tasks as the category (and its ancestors) have free
-      // slots for; a single pass used to leave queued siblings waiting even
-      // when slots were free.
-      while (cat.concurrency == null || cat._runningTasks < cat.concurrency!) {
+      while (hasFreeSlot(cat)) {
         final task = cat.tasks
             .where((e) => e.taskstatus == TaskStatus.idle)
             .firstOrNull;
