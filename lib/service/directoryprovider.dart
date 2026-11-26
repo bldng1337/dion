@@ -25,8 +25,16 @@ class DirectoryProvider {
   });
 
   static Future<void> ensureInitialized({bool clearTemp = true}) async {
-    final basepath = await getBasePath();
+    var basepath = await getBasePath();
     logger.i('Initializing DirectoryProvider to $basepath');
+    final marker = _pendingClearMarker(basepath);
+    if (clearTemp && await marker.exists()) {
+      logger.i('Finishing pending data wipe');
+      if (await _deleteBase(basepath)) {
+        await marker.delete();
+      }
+      basepath = await basepath.create(recursive: true);
+    }
 
     final temppath = (await getTemporaryDirectory()).sub('dion');
     try {
@@ -59,27 +67,27 @@ class DirectoryProvider {
     await LogStore.instance.init(logspath);
   }
 
-  Future<void> clear() async {
-    final children = [
-      extensionpath,
-      databasepath,
-      downloadspath,
-      imagepath,
-      logspath,
-    ];
-    for (final dir in children) {
-      try {
-        if (await dir.exists()) {
-          await dir.delete(recursive: true);
-        }
-      } catch (e, stack) {
-        logger.e(
-          'Failed to delete $dir while clearing data',
-          error: e,
-          stackTrace: stack,
-        );
+  static File _pendingClearMarker(Directory basepath) =>
+      File('${basepath.absolute.path}.pending_clear');
+
+  static Future<bool> _deleteBase(Directory basepath) async {
+    try {
+      if (await basepath.exists()) {
+        await basepath.delete(recursive: true);
       }
+      return true;
+    } catch (e, stack) {
+      logger.w('Failed to delete $basepath', error: e, stackTrace: stack);
+      return false;
     }
-    await basepath.delete(recursive: true);
+  }
+
+  Future<void> clear() async {
+    final marker = _pendingClearMarker(basepath);
+    await marker.create(recursive: true);
+    await LogStore.instance.close();
+    if (await _deleteBase(basepath)) {
+      await marker.delete();
+    }
   }
 }
