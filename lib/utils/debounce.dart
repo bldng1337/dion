@@ -15,15 +15,18 @@ class Debouncer implements Disposable {
   void run() {
     if (_disposed) return;
     _timer?.cancel();
-    _timer = Timer(duration, action);
+    _timer = Timer(duration, () {
+      _timer = null;
+      action();
+    });
   }
 
   /// Runs a pending action immediately, if any.
   void flush() {
     final timer = _timer;
-    if (timer == null) return;
-    timer.cancel();
     _timer = null;
+    if (timer == null || !timer.isActive) return;
+    timer.cancel();
     action();
   }
 
