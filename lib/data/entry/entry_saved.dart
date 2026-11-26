@@ -688,22 +688,22 @@ class EntrySaved
 
   static Future<List<Category>> handleCategories(dynamic categoryData) async {
     if (categoryData is! List) return [];
-    final items = categoryData.nonNulls.toList();
-    if (items.isEmpty) return [];
-    if (items.first is Category) {
-      return items.whereType<Category>().toList();
+    final categories = <Category>[];
+    final records = <DBRecord>[];
+    for (final item in categoryData.nonNulls) {
+      switch (item) {
+        case final Category category:
+          categories.add(category);
+        case final DBRecord record:
+          records.add(record);
+        case final Map<dynamic, dynamic> json:
+          categories.add(Category.fromJson(Map<String, dynamic>.from(json)));
+      }
     }
-    if (items.first is Map<String, dynamic>) {
-      return items
-          .whereType<Map<String, dynamic>>()
-          .map(Category.fromJson)
-          .toList();
+    if (records.isNotEmpty && has<Database>()) {
+      categories.addAll(await locate<Database>().getCategoriesbyId(records));
     }
-    if (items.first is DBRecord) {
-      final db = locate<Database>();
-      return await db.getCategoriesbyId(fromDynamic(items).toList());
-    }
-    return [];
+    return categories;
   }
 
   static Map<String, EpisodeData> _parseEpisodeData(
