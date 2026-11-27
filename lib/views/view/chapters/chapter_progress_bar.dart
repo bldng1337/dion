@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:audio_video_progress_bar/audio_video_progress_bar.dart';
 import 'package:dionysos/views/view/chapters/chapter_controller.dart';
 import 'package:flutter/material.dart';
@@ -74,13 +76,14 @@ class _ChapterTickPainter extends CustomPainter {
     const barAreaHeight = 20.0;
     const barHeight = 5.0;
     const barCenterY = barAreaHeight / 2;
+    if (total <= Duration.zero) return;
     final paint = Paint()..color = tickColor;
     for (final chapter in chapters) {
       if (chapter.start > total) continue;
       final fraction = chapter.start.inMilliseconds / total.inMilliseconds;
       final x = (fraction * (size.width - barHeight) + barHeight / 2).clamp(
-        10.0,
-        size.width - 10.0,
+        math.min<double>(10.0, size.width / 2),
+        math.max<double>(size.width / 2, size.width - 10.0),
       );
       final rect = Rect.fromCenter(
         center: Offset(x, barCenterY),
