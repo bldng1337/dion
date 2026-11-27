@@ -155,10 +155,12 @@ class _EntryEditorDialogState extends State<_EntryEditorDialog> {
     return rust.Link(url: url);
   }
 
+  String get _sourceTitle => _source.titles.firstOrNull ?? '';
+
   EntryOverrides _buildOverrides() {
     final title = _title.text.trim();
     return EntryOverrides(
-      title: title.isEmpty || title == _source.titles.first ? null : title,
+      title: title.isEmpty || title == _sourceTitle ? null : title,
       author: _listOverride(_author.text, _source.author),
       genres: _listOverride(_genres.text, _source.genres),
       description: _description.text.trim() == _source.description.trim()
@@ -172,10 +174,7 @@ class _EntryEditorDialogState extends State<_EntryEditorDialog> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      final changed = await saveEntryOverrides(
-        widget.entry,
-        _buildOverrides(),
-      );
+      final changed = await saveEntryOverrides(widget.entry, _buildOverrides());
       if (mounted) Navigator.of(context).pop(changed);
     } catch (e, stack) {
       logger.e('Failed to save entry edits', error: e, stackTrace: stack);
@@ -184,7 +183,7 @@ class _EntryEditorDialogState extends State<_EntryEditorDialog> {
   }
 
   void _resetAll() {
-    _title.text = _source.titles.first;
+    _title.text = _sourceTitle;
     _author.text = _joinList(_source.author);
     _genres.text = _joinList(_source.genres);
     _description.text = _source.description;
@@ -226,7 +225,7 @@ class _EntryEditorDialogState extends State<_EntryEditorDialog> {
                   _TextField(
                     label: 'Title',
                     controller: _title,
-                    source: _source.titles.first,
+                    source: _sourceTitle,
                   ),
                   _TextField(
                     label: 'Authors',
