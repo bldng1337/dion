@@ -151,9 +151,11 @@ class AppLinksService {
 
   void _openView(Uri uri) {
     final path = '/${uri.host}${uri.path}';
-    if (!_viewLinkPrefixes.any(path.startsWith)) {
-      // Unknown hosts may belong to linkStream listeners such as the OAuth
-      // callback flow, so they are ignored here rather than reported.
+    final dotSegment = uri.pathSegments.any((s) => s == '.' || s == '..');
+    if (dotSegment ||
+        !_viewLinkPrefixes.any(
+          (prefix) => path == prefix || path.startsWith('$prefix/'),
+        )) {
       logger.i('Ignoring deep link ${_loggable(uri)}: not an app view');
       return;
     }
