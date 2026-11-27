@@ -124,9 +124,12 @@ class _ExtensionViewState extends State<ExtensionView>
                     Row(
                       children: [
                         if (extension!.data.author.isNotEmpty)
-                          Text(
-                            'by ${extension!.data.author.join(', ')}',
-                            style: context.bodyMedium,
+                          Flexible(
+                            child: Text(
+                              'by ${extension!.data.author.join(', ')}',
+                              style: context.bodyMedium,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
                         Text(
                           'v${extension!.data.version}',

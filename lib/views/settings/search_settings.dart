@@ -284,11 +284,13 @@ class _SettingsPopupState extends State<SettingsPopup>
             child: Row(
               children: [
                 DionImage(imageUrl: e.data.icon, width: 24, height: 24),
-                Text(
-                  e.data.name,
-                  style: const TextStyle(fontSize: 16),
-                ).paddingAll(10),
-                const Spacer(),
+                Expanded(
+                  child: Text(
+                    e.data.name,
+                    style: const TextStyle(fontSize: 16),
+                    overflow: TextOverflow.ellipsis,
+                  ).paddingAll(10),
+                ),
                 for (final MediaType mediatype in e.data.mediaType)
                   Icon(mediatype.icon),
                 DionIconbutton(
