@@ -35,6 +35,13 @@ class ExtensionSyncInfo {
   final String url;
   final String? repo;
 
+  /// Only remote locations are accepted from peers: a paired peer must never
+  /// make this device run code from a local file path it chose.
+  bool get hasRemoteLocation {
+    final scheme = Uri.tryParse(url)?.scheme;
+    return url.isNotEmpty && (scheme == 'http' || scheme == 'https');
+  }
+
   const ExtensionSyncInfo({
     required this.id,
     required this.name,

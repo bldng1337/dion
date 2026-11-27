@@ -111,6 +111,12 @@ class LanSyncService extends ChangeNotifier {
       callIndirectly: false,
     );
     Observer(
+      () => unawaited(_applyBringUp()),
+      settings.sync.lan.discoverable,
+      callOnInit: false,
+      callIndirectly: false,
+    );
+    Observer(
       _mergePeers,
       Listenable.merge([discovery.peers, tailnet.peers]),
       callOnInit: false,
@@ -221,6 +227,9 @@ class LanSyncService extends ChangeNotifier {
     if (!_running) return;
     if (settings.sync.lan.discoverable.value && !discovery.isAdvertising) {
       await discovery.startAdvertising();
+    } else if (!settings.sync.lan.discoverable.value &&
+        discovery.isAdvertising) {
+      await discovery.stopAdvertising();
     }
     if (!discovery.isScanning) {
       await discovery.startScanning();
@@ -332,6 +341,7 @@ class LanSyncService extends ChangeNotifier {
   /// extension sync support or with an unusable location must not fail the
   /// database sync this runs after.
   Future<void> _syncExtensions(OnlinePeer peer) async {
+    if (!has<ExtensionService>()) return;
     final ours = await listInstalledExtensions();
     try {
       final removed = await _removedExtensionIds();
@@ -341,6 +351,13 @@ class LanSyncService extends ChangeNotifier {
       );
       final oursById = {for (final e in ours) e.id: e};
       for (final info in theirs) {
+        if (!info.hasRemoteLocation) {
+          logger.w(
+            'LAN sync: ignoring extension ${info.id} from ${peer.device.name}: '
+            'location is not an http(s) url',
+          );
+          continue;
+        }
         if (!removed.contains(info.id) &&
             _needsInstall(info, oursById[info.id])) {
           logger.i(

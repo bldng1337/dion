@@ -279,12 +279,20 @@ class LanSyncServer {
   Future<void> _handleExtensionList(HttpRequest req) async {
     final lister = extensionLister;
     if (lister == null) {
-      _respond(req, HttpStatus.notImplemented, {
+      await _respond(req, HttpStatus.notImplemented, {
         'error': 'extension sync not available',
       }, version: dionSyncProtocolVersion);
       return;
     }
-    final list = await lister();
+    final List<ExtensionSyncInfo> list;
+    try {
+      list = await lister();
+    } catch (e) {
+      await _respond(req, HttpStatus.serviceUnavailable, {
+        'error': 'extensions unavailable: $e',
+      }, version: dionSyncProtocolVersion);
+      return;
+    }
     req.response
       ..statusCode = HttpStatus.ok
       ..headers.contentType = ContentType.json
@@ -297,17 +305,14 @@ class LanSyncServer {
     final installer = extensionInstaller;
     final body = await _readJson(req);
     if (installer == null || body == null) {
-      _respond(req, HttpStatus.notImplemented, {
+      await _respond(req, HttpStatus.notImplemented, {
         'error': 'extension sync not available',
       }, version: dionSyncProtocolVersion);
       return;
     }
     final info = ExtensionSyncInfo.fromJson(body);
-    // Only remote locations are accepted: a paired peer should never be able
-    // to make this device run code from a local file path it chose.
-    final scheme = Uri.tryParse(info.url)?.scheme;
-    if (info.url.isEmpty || (scheme != 'http' && scheme != 'https')) {
-      _respond(req, HttpStatus.badRequest, {
+    if (!info.hasRemoteLocation) {
+      await _respond(req, HttpStatus.badRequest, {
         'error': 'extension location must be an http(s) url',
       }, version: dionSyncProtocolVersion);
       return;
@@ -319,12 +324,12 @@ class LanSyncServer {
         'LAN sync: failed to install extension ${info.id} from ${info.url}',
         error: e,
       );
-      _respond(req, HttpStatus.internalServerError, {
+      await _respond(req, HttpStatus.internalServerError, {
         'error': 'install failed: $e',
       }, version: dionSyncProtocolVersion);
       return;
     }
-    _respond(req, HttpStatus.ok, {
+    await _respond(req, HttpStatus.ok, {
       'status': 'ok',
     }, version: dionSyncProtocolVersion);
   }
