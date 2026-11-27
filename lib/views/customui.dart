@@ -12,6 +12,7 @@ import 'package:dionysos/service/extension.dart'
 import 'package:dionysos/utils/custom_ui_tokens.dart';
 import 'package:dionysos/utils/debounce.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/dispose_after_frame.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/service.dart';
@@ -120,6 +121,22 @@ class CustomUIWidget extends StatelessWidget {
     );
   }
 
+  /// Flex children (Expanded/Spacer) need bounded main-axis constraints,
+  /// which a scroll view cannot give, so such flexes are laid out unscrolled,
+  /// as are flexes the extension marked non-scrollable.
+  static Widget _flexOrScroll(
+    Axis axis,
+    List<CustomUI> children,
+    Widget flex, {
+    required bool scrollable,
+  }) {
+    final hasFlexChild = children.any(
+      (c) => c is CustomUI_Expanded || c is CustomUI_Spacer,
+    );
+    if (!scrollable || hasFlexChild) return flex;
+    return SingleChildScrollView(scrollDirection: axis, child: flex);
+  }
+
   @override
   Widget build(BuildContext context) {
     return switch (ui) {
@@ -140,8 +157,10 @@ class CustomUIWidget extends StatelessWidget {
       final CustomUI_EntryCard entryCard => EntryCard(
         entry: EntryImpl(entryCard.entry, element.extension.id),
       ),
-      final CustomUI_Column column => SingleChildScrollView(
-        child: Column(
+      final CustomUI_Column column => _flexOrScroll(
+        Axis.vertical,
+        column.children,
+        Column(
           children: column.children.indexed
               .map(
                 (data) => CustomUIWidget(
@@ -151,10 +170,12 @@ class CustomUIWidget extends StatelessWidget {
               )
               .toList(),
         ),
+        scrollable: column.scrollable,
       ),
-      final CustomUI_Row row => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
+      final CustomUI_Row row => _flexOrScroll(
+        Axis.horizontal,
+        row.children,
+        Row(
           children: row.children.indexed
               .map(
                 (data) => CustomUIWidget(
@@ -164,6 +185,7 @@ class CustomUIWidget extends StatelessWidget {
               )
               .toList(),
         ),
+        scrollable: row.scrollable,
       ),
       final CustomUI_Card card => Card(
         imageUrl: card.image.url,
