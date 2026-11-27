@@ -144,8 +144,8 @@ class EpisodeTile extends StatelessWidget {
     return SizedBox(
       width: 40,
       height: 40,
-      child: StreamBuilder(
-        stream: locate<DownloadService>().getStatus(episodepath),
+      child: _DownloadStatusBuilder(
+        episodepath: episodepath,
         builder: (context, snapshot) {
           return switch (snapshot.data?.status) {
             Status.nodownload => DionContainer(
@@ -232,7 +232,9 @@ class EpisodeTile extends StatelessWidget {
     final epdata = episodepath.data;
     final isWide = !context.isCompactWindow;
     final hasCover = episodepath.episode.cover != null;
-    final height = hasCover ? (isWide ? 110.0 : 80.0) : 70.0;
+    // Grows with the text scale; a fixed height overflowed with large text.
+    final height = MediaQuery.textScalerOf(context)
+        .scale(hasCover ? (isWide ? 110.0 : 80.0) : 70.0);
     final releaseTime = episodepath.episode.timestamp;
     // Locked episodes are announcements: the source listed them ahead of
     // their release, so they are shown, but not opened, selected or
