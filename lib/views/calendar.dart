@@ -387,14 +387,15 @@ class _WeekdayHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final first = DateTime(month.year, month.month);
     final leading = (first.weekday - DateTime.monday) % 7;
-    final gridStart = first.subtract(Duration(days: leading));
+    // Calendar arithmetic, not Duration: a DST day is 23 or 25 hours long.
+    DateTime day(int i) => DateTime(first.year, first.month, 1 - leading + i);
     return Row(
       children: [
         for (var i = 0; i < 7; i++)
           Expanded(
             child: Center(
               child: Text(
-                DateFormat.E().format(gridStart.add(Duration(days: i))),
+                DateFormat.E().format(day(i)),
                 style: context.labelSmall?.copyWith(
                   color: context.textTertiary,
                   fontWeight: FontWeight.w600,
@@ -430,7 +431,8 @@ class _MonthGrid extends StatelessWidget {
 
     final cells = <Widget>[];
     for (var i = 0; i < totalCells; i++) {
-      final date = first.subtract(Duration(days: leading - i));
+      // Calendar arithmetic, not Duration: a DST day is 23 or 25 hours long.
+      final date = DateTime(first.year, first.month, 1 - leading + i);
       final seen = <(EntryId, String)>{};
       final entries = data
           .activitiesFor(date)
