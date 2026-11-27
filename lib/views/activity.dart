@@ -396,11 +396,18 @@ class _ActivityViewState extends State<ActivityView>
     with StateDisposeScopeMixin {
   late final DataSourceController<IRenderable> controller;
 
+  /// Day of the last activity yielded, carried across pages so a day that
+  /// spans a page boundary gets a single header.
+  DateTime? _lastDay;
+
   Stream<IRenderable> getActionStream(int index) async* {
+    if (index == 0) _lastDay = null;
     final str = locate<Database>().getActivities(index, 10);
-    Activity? last;
     await for (final e in str) {
-      if ((last != null && last.time.day != e.time.day) || last == null) {
+      // The whole date: the day of month alone merged e.g. Jan 5 and Feb 5.
+      final day = DateTime(e.time.year, e.time.month, e.time.day);
+      if (day != _lastDay) {
+        _lastDay = day;
         final time = e.time.date;
         final dur = await locate<Database>().getActivityDuration(
           time,
@@ -409,7 +416,6 @@ class _ActivityViewState extends State<ActivityView>
         yield DateHeader(e.time, dur);
       }
       yield await ActivityItem.getActionItem(e);
-      last = e;
     }
   }
 
