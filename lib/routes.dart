@@ -40,6 +40,7 @@ import 'package:dionysos/views/settings/widget_playground.dart';
 import 'package:dionysos/views/view/view.dart';
 import 'package:dionysos/widgets/errordisplay.dart';
 import 'package:dionysos/widgets/scaffold.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -60,7 +61,7 @@ final homedestinations = [
 GoRouter getRoutes({String initialLocation = '/'}) => GoRouter(
   navigatorKey: navigatorKey,
   extraCodec: const MyExtraCodec(),
-  debugLogDiagnostics: true,
+  debugLogDiagnostics: kDebugMode,
   initialLocation: initialLocation,
   errorBuilder: (context, state) => NavScaff(
     title: const Text('Page Not Found'),
@@ -375,8 +376,12 @@ GoRouter getRoutes({String initialLocation = '/'}) => GoRouter(
         ),
         GoRoute(
           path: '/about',
-          pageBuilder: (context, state) =>
-              getTransition(context, state, const AboutSettings(), title: 'About'),
+          pageBuilder: (context, state) => getTransition(
+            context,
+            state,
+            const AboutSettings(),
+            title: 'About',
+          ),
         ),
       ],
     ),
