@@ -468,27 +468,26 @@ class LanSyncService extends ChangeNotifier {
     DeviceInfo peerInfo,
     String peerFingerprint,
     String sas,
-  ) => _showPairingDialog(peerInfo, peerFingerprint, sas);
+  ) => showPairingConfirm(
+    peerName: peerInfo.name,
+    peerFingerprint: peerFingerprint,
+    sasCode: sas,
+    // The initiator's own prompt has nothing that could make it moot.
+    dismissed: Completer<void>().future,
+  );
 
   /// Prompt shown on the *responder* (B) when /pair/init arrives.
   Future<bool> _onIncomingPairingRequest(
     DeviceInfo peerInfo,
     String peerFingerprint,
     String sas,
-  ) => _showPairingDialog(peerInfo, peerFingerprint, sas);
-
-  Future<bool> _showPairingDialog(
-    DeviceInfo peerInfo,
-    String peerFingerprint,
-    String sas,
-  ) async {
-    final showed = await showPairingConfirm(
-      peerName: peerInfo.name,
-      peerFingerprint: peerFingerprint,
-      sasCode: sas,
-    );
-    return showed;
-  }
+    Future<void> dismissed,
+  ) => showPairingConfirm(
+    peerName: peerInfo.name,
+    peerFingerprint: peerFingerprint,
+    sasCode: sas,
+    dismissed: dismissed,
+  );
 
   void _onPairingChanged() {
     notifyListeners();
@@ -508,10 +507,13 @@ class LanSyncService extends ChangeNotifier {
   /// the [PairingConfirmDialog] via the global navigatorKey. This indirection
   /// keeps the service free of `flutter/widgets.dart` UI imports at the call
   /// site. Until registered, incoming pairing requests are declined.
+  /// [dismissed] completes when the request became moot; the prompt should
+  /// then close itself.
   static Future<bool> Function({
     required String peerName,
     required String peerFingerprint,
     required String sasCode,
+    required Future<void> dismissed,
   })
   showPairingConfirm = _defaultShowPairingConfirm;
 
@@ -519,6 +521,7 @@ class LanSyncService extends ChangeNotifier {
     required String peerName,
     required String peerFingerprint,
     required String sasCode,
+    required Future<void> dismissed,
   }) async {
     logger.w(
       'LAN sync: pairing prompt arrived but no UI handler is registered '

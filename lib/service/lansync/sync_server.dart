@@ -22,6 +22,15 @@ class _PairSession {
 
   /// Completes with the local user's answer to the pairing prompt.
   final Completer<bool> decision = Completer();
+
+  /// Completes when the prompt became moot (initiator declined, session
+  /// expired, server stopped) so the UI can close it.
+  final Completer<void> _dismissed = Completer();
+  Future<void> get dismissed => _dismissed.future;
+  void dismiss() {
+    if (!_dismissed.isCompleted) _dismissed.complete();
+  }
+
   final DateTime expires;
 
   _PairSession({
@@ -40,6 +49,7 @@ typedef PairingPrompt = Future<bool> Function(
   DeviceInfo peerInfo,
   String peerFingerprint,
   String sasCode,
+  Future<void> dismissed,
 );
 
 /// The TLS-secured dion sync HTTP server.
@@ -142,6 +152,9 @@ class LanSyncServer {
   Future<void> _stop() async {
     _sessionSweeper?.cancel();
     _sessionSweeper = null;
+    for (final session in _sessions.values) {
+      session.dismiss();
+    }
     _sessions.clear();
     final s = _server;
     _server = null;
@@ -397,7 +410,12 @@ class LanSyncServer {
     final sas = sasCodeString(_identity.fingerprint, peerFp);
     bool accepted = false;
     try {
-      accepted = await _onPairingRequest(peerInfo, peerFp, sas);
+      accepted = await _onPairingRequest(
+        peerInfo,
+        peerFp,
+        sas,
+        session.dismissed,
+      );
     } catch (e) {
       logger.w('LAN sync: pairing prompt failed', error: e);
     }
@@ -452,8 +470,10 @@ class LanSyncServer {
           session.expires.difference(DateTime.now()),
           onTimeout: () => false,
         );
+    // Declined by the initiator or timed out: the local prompt is moot.
+    session.dismiss();
     if (!accepted) {
-      _respond(
+      await _respond(
         req,
         HttpStatus.ok,
         const PairConfirmResult(paired: false, error: 'declined').toJson(),
@@ -519,6 +539,10 @@ class LanSyncServer {
 
   void _sweepSessions() {
     final now = DateTime.now();
-    _sessions.removeWhere((_, s) => now.isAfter(s.expires));
+    _sessions.removeWhere((_, s) {
+      if (!now.isAfter(s.expires)) return false;
+      s.dismiss();
+      return true;
+    });
   }
 }

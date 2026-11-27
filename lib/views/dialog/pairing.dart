@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:awesome_extensions/awesome_extensions.dart';
 import 'package:dionysos/main.dart';
 import 'package:dionysos/service/lansync/lansync_service.dart';
@@ -115,18 +117,34 @@ void registerPairingDialog() {
         required String peerName,
         required String peerFingerprint,
         required String sasCode,
+        required Future<void> dismissed,
       }) async {
         final context = navigatorKey.currentContext;
         if (context == null) return false;
+        Route<dynamic>? route;
+        var open = true;
+        unawaited(
+          dismissed.then((_) {
+            final r = route;
+            // removeRoute rather than pop: another route may sit on top.
+            if (open && r != null && r.navigator != null) {
+              r.navigator!.removeRoute(r);
+            }
+          }),
+        );
         final result = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
-          builder: (context) => PairingConfirmDialog(
-            peerName: peerName,
-            peerFingerprint: peerFingerprint,
-            sasCode: sasCode,
-          ),
+          builder: (context) {
+            route = ModalRoute.of(context);
+            return PairingConfirmDialog(
+              peerName: peerName,
+              peerFingerprint: peerFingerprint,
+              sasCode: sasCode,
+            );
+          },
         );
+        open = false;
         return result ?? false;
       };
 }
