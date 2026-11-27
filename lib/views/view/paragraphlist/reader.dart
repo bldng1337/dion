@@ -602,6 +602,10 @@ class EpisodeTitle extends StatelessWidget {
                 builder: (context, child) {
                   final manager = SessionData.of(context)!.manager;
                   final totalEpisodes = episode.entry.episodes.length;
+                  if (!psettings.titleSettings.progressBar.value ||
+                      totalEpisodes == 0) {
+                    return const SizedBox.shrink();
+                  }
                   const barHeight = 6.0;
                   return Positioned(
                     bottom: 0,
