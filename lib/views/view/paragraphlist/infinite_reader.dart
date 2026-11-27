@@ -15,6 +15,7 @@ import 'package:dionysos/service/extension.dart'
         WrapAlignment;
 import 'package:dionysos/views/note/note_editor.dart';
 import 'package:dionysos/views/view/paragraphlist/reader.dart';
+import 'package:dionysos/views/view/session.dart';
 import 'package:dionysos/widgets/binding_dispatcher.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
 import 'package:dionysos/widgets/large_list.dart';
@@ -166,6 +167,7 @@ class _InfiniteParagraphListReaderState
                 .copyWith(scrollbars: false),
             child: HugeListView(
               firstShown: (value) {
+                SessionData.of(context)?.manager.keepSessionAlive();
                 if (value == widget.supplier.episode.episodenumber) return;
                 widget.supplier.setEpisodeByIndex(value);
               },
