@@ -465,13 +465,22 @@ class _StorageCard extends StatelessWidget {
   }
 }
 
-class _StorageStatsSection extends StatelessWidget {
+class _StorageStatsSection extends StatefulWidget {
   const _StorageStatsSection();
+
+  @override
+  State<_StorageStatsSection> createState() => _StorageStatsSectionState();
+}
+
+class _StorageStatsSectionState extends State<_StorageStatsSection> {
+  // Computed once: the scan walks every download and rebuilds (resize,
+  // theme) would otherwise restart it.
+  late final Future<StorageStats> _stats = _calculateStorageStats();
 
   @override
   Widget build(BuildContext context) {
     return LoadingBuilder(
-      future: _calculateStorageStats(),
+      future: _stats,
       loading: (context) => const Padding(
         padding: EdgeInsets.all(DionSpacing.lg),
         child: Column(
