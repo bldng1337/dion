@@ -203,6 +203,13 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
 
   @override
   void initState() {
+    // Registered first so the scope (which disposes LIFO) releases the
+    // player last, after the handlers and listeners that still use it.
+    scope.addDispose(() async {
+      final player = this.player;
+      this.player = null;
+      await player?.dispose();
+    });
     final epdata = widget.source.episode.data;
     _currentIndex = int.tryParse(epdata.progress ?? '0') ?? 0;
 
@@ -257,8 +264,6 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
   void dispose() {
     widget.source.episode.save();
     WakelockPlus.toggle(enable: false);
-    player?.dispose();
-    player = null;
     super.dispose();
   }
 

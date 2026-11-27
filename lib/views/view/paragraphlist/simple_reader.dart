@@ -224,6 +224,13 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
 
   @override
   void initState() {
+    // Registered first so the scope (which disposes LIFO) releases the
+    // player last, after the handlers and listeners that still use it.
+    scope.addDispose(() async {
+      final player = _musicPlayer;
+      _musicPlayer = null;
+      await player?.dispose();
+    });
     WakelockPlus.toggle(enable: true);
     _currentIndex =
         int.tryParse(widget.source.episode.data.progress ?? '0') ?? 0;
@@ -298,8 +305,6 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
 
   @override
   void dispose() {
-    _musicPlayer?.dispose();
-    _musicPlayer = null;
     widget.source.episode.save();
     WakelockPlus.toggle(enable: false);
     super.dispose();

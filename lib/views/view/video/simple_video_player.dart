@@ -75,6 +75,15 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
     title: sub.title,
   );
 
+  /// Flag for a language code, or [fallback] when the code has none
+  /// (CountryFlag throws on unknown codes).
+  static Widget _languageIcon(String lang, IconData fallback, {Color? color}) {
+    if (FlagCode.fromLanguageCode(lang) == null) {
+      return Icon(fallback, size: 16, color: color);
+    }
+    return CountryFlag.fromLanguageCode(lang, height: 16, width: 16);
+  }
+
   List<Subtitles> get subtitles {
     if (currentVideo == null) return [];
     return currentVideo!.sub;
@@ -294,6 +303,11 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
 
   @override
   void initState() {
+    // Registered first so the scope (which disposes LIFO) releases the
+    // player last, after the handlers and listeners that still use it.
+    scope.addDispose(() async {
+      await player?.dispose();
+    });
     subtitleIndex.disposedBy(scope);
     streamIndex.disposedBy(scope);
     initPlayer();
