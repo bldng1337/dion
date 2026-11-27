@@ -242,66 +242,65 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
               onTrigger: () => _openNote(),
             ),
           ],
-          child: Stack(
+          // A column, not an overlay: the opaque bar would hide the top
+          // of the document.
+          child: Column(
             children: [
-              EpubView(
-                controller: controller,
-                onExternalLinkPressed: (href) => launchUrl(Uri.parse(href)),
-                onDocumentError: (error) =>
-                    logger.e('Error loading epub document', error: error),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                child: SafeArea(
-                  bottom: false,
-                  child: AppBar(
-                    primary: false,
-                    title: DionTextScroll(widget.source.name),
-                    leading: DionIconbutton(
-                      tooltip: 'Back',
-                      icon: const Icon(Icons.arrow_back),
-                      onPressed: () {
-                        context.pop();
-                      },
-                    ),
-                    actions: [
-                      DionIconbutton(
-                        tooltip: 'Table of Contents',
-                        icon: const Icon(Icons.toc),
-                        onPressed: _showTableOfContents,
-                      ),
-                      DionIconbutton(
-                        tooltip: epdata.bookmark
-                            ? 'Remove Bookmark'
-                            : 'Add Bookmark',
-                        icon: Icon(
-                          epdata.bookmark
-                              ? Icons.bookmark
-                              : Icons.bookmark_border,
-                        ),
-                        onPressed: _toggleBookmark,
-                      ),
-                      if (widget.source.episode.entry is EntrySaved)
-                        DionIconbutton(
-                          tooltip: 'Chapter Note',
-                          icon: Icon(
-                            epdata.note == null
-                                ? Icons.sticky_note_2_outlined
-                                : Icons.sticky_note_2,
-                          ),
-                          onPressed: _openNote,
-                        ),
-                      DionIconbutton(
-                        tooltip: 'Open in Browser',
-                        icon: const Icon(Icons.open_in_browser),
-                        onPressed: () => launchUrl(
-                          Uri.parse(widget.source.episode.episode.url),
-                        ),
-                      ),
-                    ],
+              SafeArea(
+                bottom: false,
+                child: AppBar(
+                  primary: false,
+                  title: DionTextScroll(widget.source.name),
+                  leading: DionIconbutton(
+                    tooltip: 'Back',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () {
+                      context.pop();
+                    },
                   ),
+                  actions: [
+                    DionIconbutton(
+                      tooltip: 'Table of Contents',
+                      icon: const Icon(Icons.toc),
+                      onPressed: _showTableOfContents,
+                    ),
+                    DionIconbutton(
+                      tooltip: epdata.bookmark
+                          ? 'Remove Bookmark'
+                          : 'Add Bookmark',
+                      icon: Icon(
+                        epdata.bookmark
+                            ? Icons.bookmark
+                            : Icons.bookmark_border,
+                      ),
+                      onPressed: _toggleBookmark,
+                    ),
+                    if (widget.source.episode.entry is EntrySaved)
+                      DionIconbutton(
+                        tooltip: 'Chapter Note',
+                        icon: Icon(
+                          epdata.note == null
+                              ? Icons.sticky_note_2_outlined
+                              : Icons.sticky_note_2,
+                        ),
+                        onPressed: _openNote,
+                      ),
+                    DionIconbutton(
+                      tooltip: 'Open in Browser',
+                      icon: const Icon(Icons.open_in_browser),
+                      onPressed: () => launchUrl(
+                        Uri.parse(widget.source.episode.episode.url),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: EpubView(
+                  controller: controller,
+                  onExternalLinkPressed: (href) => launchUrl(Uri.parse(href)),
+                  onDocumentError: (error) =>
+                      logger.e('Error loading epub document', error: error),
                 ),
               ),
             ],

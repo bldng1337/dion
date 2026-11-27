@@ -142,96 +142,98 @@ class _SimplePdfReaderState extends State<SimplePdfReader>
               onTrigger: () => _openNote(),
             ),
           ],
-          child: Stack(
+          // A column, not an overlay: the opaque bar would hide the top
+          // of the document.
+          child: Column(
             children: [
-              PdfViewer.file(
-                file.path,
-                initialPageNumber: savedPage,
-                params: PdfViewerParams(
-                  backgroundColor: Theme.of(context).colorScheme.surface,
-                  onViewerReady: (document, controller) {
-                    if (_controller != null) return;
-                    _savedPage = controller.pageNumber ?? savedPage;
-                    Observer(
-                      _onViewChanged,
-                      controller,
-                      callOnInit: false,
-                      callIndirectly: false,
-                    ).disposedBy(scope);
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      if (mounted) {
-                        setState(() => _controller = controller);
-                      }
-                    });
-                  },
-                ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                top: 0,
-                child: SafeArea(
-                  bottom: false,
-                  child: AppBar(
-                    primary: false,
-                    title: DionTextScroll(widget.source.name),
-                    leading: DionIconbutton(
-                      tooltip: 'Back',
-                      icon: const Icon(Icons.arrow_back),
-                      onPressed: () {
-                        context.pop();
-                      },
-                    ),
-                    actions: [
-                      if (_controller != null)
-                        ListenableBuilder(
-                          listenable: _controller!,
-                          builder: (context, _) {
-                            final controller = _controller!;
-                            return Padding(
-                              padding: const EdgeInsets.only(
-                                right: DionSpacing.md,
-                              ),
-                              child: Center(
-                                child: Text(
-                                  '${controller.pageNumber ?? 1} / ${controller.pageCount}',
-                                  style: DionTypography.bodySmall(
-                                    context.textSecondary,
-                                  ),
+              SafeArea(
+                bottom: false,
+                child: AppBar(
+                  primary: false,
+                  title: DionTextScroll(widget.source.name),
+                  leading: DionIconbutton(
+                    tooltip: 'Back',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () {
+                      context.pop();
+                    },
+                  ),
+                  actions: [
+                    if (_controller != null)
+                      ListenableBuilder(
+                        listenable: _controller!,
+                        builder: (context, _) {
+                          final controller = _controller!;
+                          return Padding(
+                            padding: const EdgeInsets.only(
+                              right: DionSpacing.md,
+                            ),
+                            child: Center(
+                              child: Text(
+                                '${controller.pageNumber ?? 1} / ${controller.pageCount}',
+                                style: DionTypography.bodySmall(
+                                  context.textSecondary,
                                 ),
                               ),
-                            );
-                          },
-                        ),
+                            ),
+                          );
+                        },
+                      ),
+                    DionIconbutton(
+                      tooltip: epdata.bookmark
+                          ? 'Remove Bookmark'
+                          : 'Add Bookmark',
+                      icon: Icon(
+                        epdata.bookmark
+                            ? Icons.bookmark
+                            : Icons.bookmark_border,
+                      ),
+                      onPressed: _toggleBookmark,
+                    ),
+                    if (widget.source.episode.entry is EntrySaved)
                       DionIconbutton(
-                        tooltip: epdata.bookmark
-                            ? 'Remove Bookmark'
-                            : 'Add Bookmark',
+                        tooltip: 'Chapter Note',
                         icon: Icon(
-                          epdata.bookmark
-                              ? Icons.bookmark
-                              : Icons.bookmark_border,
+                          epdata.note == null
+                              ? Icons.sticky_note_2_outlined
+                              : Icons.sticky_note_2,
                         ),
-                        onPressed: _toggleBookmark,
+                        onPressed: _openNote,
                       ),
-                      if (widget.source.episode.entry is EntrySaved)
-                        DionIconbutton(
-                          tooltip: 'Chapter Note',
-                          icon: Icon(
-                            epdata.note == null
-                                ? Icons.sticky_note_2_outlined
-                                : Icons.sticky_note_2,
-                          ),
-                          onPressed: _openNote,
-                        ),
-                      DionIconbutton(
-                        tooltip: 'Open in Browser',
-                        icon: const Icon(Icons.open_in_browser),
-                        onPressed: () => launchUrl(
-                          Uri.parse(widget.source.episode.episode.url),
-                        ),
+                    DionIconbutton(
+                      tooltip: 'Open in Browser',
+                      icon: const Icon(Icons.open_in_browser),
+                      onPressed: () => launchUrl(
+                        Uri.parse(widget.source.episode.episode.url),
                       ),
-                    ],
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: PdfViewer.file(
+                  file.path,
+                  initialPageNumber: savedPage,
+                  params: PdfViewerParams(
+                    backgroundColor: Theme.of(context).colorScheme.surface,
+                    onViewerReady: (document, controller) {
+                      if (_controller != null) return;
+                      _savedPage = controller.pageNumber ?? savedPage;
+                      // Opening on the last page (a single-page document) never
+                      // changes the page, so the view listener would not see it.
+                      _markFinishedIfLast(controller);
+                      Observer(
+                        _onViewChanged,
+                        controller,
+                        callOnInit: false,
+                        callIndirectly: false,
+                      ).disposedBy(scope);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (mounted) {
+                          setState(() => _controller = controller);
+                        }
+                      });
+                    },
                   ),
                 ),
               ),
