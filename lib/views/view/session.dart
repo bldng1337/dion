@@ -80,6 +80,8 @@ class _SessionState extends State<Session>
     final db = locate<Database>();
     if (DateTime.now().difference(lastKeepAlive) > const Duration(minutes: 1)) {
       await db.addActivity(session);
+      // The reader may have closed (disposing the notifier) meanwhile.
+      if (!mounted) return;
       sessionNotifier.value = EpisodeActivity(
         entry: widget.source.episode.entry,
         extensionid: widget.source.episode.entry.boundExtensionId,
