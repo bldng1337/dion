@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dionysos/service/lansync/identity.dart';
+import 'package:dionysos/service/lansync/live_sync.dart';
 import 'package:dionysos/service/lansync/protocol.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:flutter/foundation.dart';
@@ -63,6 +64,8 @@ class LanDiscovery {
   Discovery? _discovery;
   bool _scanning = false;
 
+  final SyncLock _lock = SyncLock();
+
   final ValueNotifier<List<DiscoveredPeer>> peers =
       ValueNotifier<List<DiscoveredPeer>>(const []);
 
@@ -72,7 +75,9 @@ class LanDiscovery {
   bool get isScanning => _scanning;
 
   /// Begin advertising the dion sync service on the LAN.
-  Future<void> startAdvertising() async {
+  Future<void> startAdvertising() => _lock.run(_startAdvertising);
+
+  Future<void> _startAdvertising() async {
     if (_advertising) return;
     final txt = <String, Uint8List?>{
       MdnsTxt.id: utf8.encode(_identity.deviceId),
@@ -98,7 +103,9 @@ class LanDiscovery {
     }
   }
 
-  Future<void> stopAdvertising() async {
+  Future<void> stopAdvertising() => _lock.run(_stopAdvertising);
+
+  Future<void> _stopAdvertising() async {
     if (!_advertising) return;
     _advertising = false;
     final registration = _registration;
@@ -113,7 +120,9 @@ class LanDiscovery {
 
   /// Start continuous (event-driven) discovery. Discovered services are mirrored
   /// into [peers] as the platform reports them; no polling timer is needed.
-  Future<void> startScanning() async {
+  Future<void> startScanning() => _lock.run(_startScanning);
+
+  Future<void> _startScanning() async {
     if (_scanning) return;
     _scanning = true;
     try {
@@ -131,7 +140,9 @@ class LanDiscovery {
     }
   }
 
-  Future<void> stopScanning() async {
+  Future<void> stopScanning() => _lock.run(_stopScanning);
+
+  Future<void> _stopScanning() async {
     if (!_scanning) return;
     _scanning = false;
     final discovery = _discovery;
@@ -166,15 +177,14 @@ class LanDiscovery {
     final name = _txtString(txt, MdnsTxt.name) ?? service.name;
     final pv = int.tryParse(_txtString(txt, MdnsTxt.pv) ?? '') ?? 0;
     final fp = _txtString(txt, MdnsTxt.fp) ?? '';
-    service.addresses!.sort((a, b) {
-      // Prefer IPv4 over IPv6
-      if (a.type == b.type) return 0;
-      if (a.type == InternetAddressType.IPv4) return -1;
-      return 1;
-    });
-    final addr = service.addresses?.isEmpty == false
-        ? service.addresses!.first
-        : null;
+    // Prefer IPv4 over IPv6
+    final addresses = [...?service.addresses]
+      ..sort((a, b) {
+        if (a.type == b.type) return 0;
+        if (a.type == InternetAddressType.IPv4) return -1;
+        return 1;
+      });
+    final addr = addresses.firstOrNull;
     final port = service.port;
     if (id == null || addr == null || port == null || port == 0) return null;
     return DiscoveredPeer(
