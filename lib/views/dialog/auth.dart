@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:awesome_extensions/awesome_extensions.dart';
@@ -223,6 +224,7 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
     with StateDisposeScopeMixin {
   bool _loading = false;
   String? _error;
+  StreamSubscription<Uri>? _callbackSub;
 
   Future<void> _handleOAuth() async {
     final authData = widget.account.authData;
@@ -243,103 +245,37 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
         path: '/oauth',
       );
 
-      // Listen for OAuth callback
-      appLinks.linkStream
-          .listen((uri) async {
-            if (uri.scheme == AppLinksService.customScheme &&
-                uri.host == widget.account.domain &&
-                uri.path == '/oauth') {
-              if (authData.tokenUrl != null) {
-                final network = locate<NetworkService>();
-                // Exchange authorization code for access token
-                final params = uri.queryParameters;
-                final code = params['code'];
-                if (code == null) {
-                  safeSetState(() {
-                    _error = 'Authorization code not found in callback';
-                    _loading = false;
-                  });
-                  return;
-                }
-                final response = await network.client.post(
-                  authData.tokenUrl!,
-                  body: HttpBody.json({
-                    'grant_type': 'authorization_code',
-                    'client_id': authData.clientId,
-                    'client_secret': authData.clientSecret,
-                    'redirect_uri': callbackUrl.toString(),
-                    'code': code,
-                  }),
-                  headers: const HttpHeaders.map({
-                    HttpHeaderName.contentType: 'application/json',
-                    HttpHeaderName.accept: 'application/json',
-                  }),
-                );
-                final json = response.bodyToJson;
-                final token = json['access_token'] as String?;
-                if (token == null) {
-                  safeSetState(() {
-                    _error =
-                        'Failed to obtain access token from token endpoint';
-                    _loading = false;
-                  });
-                  return;
-                }
-                if (!mounted) {
-                  return;
-                }
-                Navigator.of(context)
-                    .pop(rust.AuthCreds.oAuth(accessToken: token));
-                return;
-              }
-              // Extract access token from query parameters or fragment
-              final params = uri.queryParameters;
-              final accessToken =
-                  params['access_token'] ??
-                  (uri.fragment.isNotEmpty
-                      ? Uri.splitQueryString(uri.fragment)['access_token']
-                      : null);
-              final refreshToken =
-                  params['refresh_token'] ??
-                  (uri.fragment.isNotEmpty
-                      ? Uri.splitQueryString(uri.fragment)['refresh_token']
-                      : null);
-              final expiresIn =
-                  params['expires_in'] ??
-                  (uri.fragment.isNotEmpty
-                      ? Uri.splitQueryString(uri.fragment)['expires_in']
-                      : null);
-              final expiresAt = expiresIn != null
-                  ? int.tryParse(expiresIn)
-                  : null;
+      // A retry must not leave the previous attempt's listener around, or
+      // one callback would complete (and pop) the dialog twice.
+      await _callbackSub?.cancel();
+      // Cancelled on retry and by the dispose scope.
+      // ignore: cancel_subscriptions
+      final sub = appLinks.linkStream.listen((uri) async {
+        if (uri.scheme != AppLinksService.customScheme ||
+            uri.host != widget.account.domain ||
+            uri.path != '/oauth') {
+          return;
+        }
+        try {
+          await _handleCallback(authData, uri, callbackUrl);
+        } catch (e) {
+          safeSetState(() {
+            _error = 'OAuth error: $e';
+            _loading = false;
+          });
+        }
+      });
+      _callbackSub = sub..disposedBy(scope);
 
-              if (!mounted) return;
-              if (accessToken != null) {
-                Navigator.of(context).pop(
-                  rust.AuthCreds.oAuth(
-                    accessToken: accessToken,
-                    refreshToken: refreshToken,
-                    expiresAt: expiresAt,
-                  ),
-                );
-              } else {
-                safeSetState(() {
-                  _error = 'Failed to extract access token from callback';
-                  _loading = false;
-                });
-              }
-            }
-          })
-          .disposedBy(scope);
-
-      // Launch OAuth URL with callback URL
+      // Launch OAuth URL with callback URL. Without a token endpoint the
+      // provider must return the token directly (implicit grant).
       final authUri = Uri.parse(authData.authorizationUrl);
       final authUriWithCallback = authUri.replace(
         queryParameters: {
           ...authUri.queryParameters,
           'redirect_uri': callbackUrl.toString(),
           'client_id': authData.clientId,
-          'response_type': 'code',
+          'response_type': authData.tokenUrl != null ? 'code' : 'token',
         },
       );
       final success = await launchUrl(
@@ -359,6 +295,94 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
         _loading = false;
       });
     }
+  }
+
+  Future<void> _handleCallback(
+    rust.AuthData_OAuth authData,
+    Uri uri,
+    Uri callbackUrl,
+  ) async {
+    final fragment = uri.fragment.isNotEmpty
+        ? Uri.splitQueryString(uri.fragment)
+        : const <String, String>{};
+    String? param(String name) => uri.queryParameters[name] ?? fragment[name];
+
+    final error = param('error');
+    if (error != null) {
+      safeSetState(() {
+        _error = 'Authorization failed: ${param('error_description') ?? error}';
+        _loading = false;
+      });
+      return;
+    }
+
+    if (authData.tokenUrl != null) {
+      final code = param('code');
+      if (code == null) {
+        safeSetState(() {
+          _error = 'Authorization code not found in callback';
+          _loading = false;
+        });
+        return;
+      }
+      final response = await locate<NetworkService>().client.post(
+        authData.tokenUrl!,
+        body: HttpBody.json({
+          'grant_type': 'authorization_code',
+          'client_id': authData.clientId,
+          'client_secret': authData.clientSecret,
+          'redirect_uri': callbackUrl.toString(),
+          'code': code,
+        }),
+        headers: const HttpHeaders.map({
+          HttpHeaderName.contentType: 'application/json',
+          HttpHeaderName.accept: 'application/json',
+        }),
+      );
+      final json = response.bodyToJson;
+      _complete(
+        json['access_token']?.toString(),
+        json['refresh_token']?.toString(),
+        json['expires_in']?.toString(),
+        'Failed to obtain access token from token endpoint',
+      );
+      return;
+    }
+    _complete(
+      param('access_token'),
+      param('refresh_token'),
+      param('expires_in'),
+      'Failed to extract access token from callback',
+    );
+  }
+
+  void _complete(
+    String? accessToken,
+    String? refreshToken,
+    String? expiresIn,
+    String missingTokenError,
+  ) {
+    if (!mounted) return;
+    if (accessToken == null) {
+      setState(() {
+        _error = missingTokenError;
+        _loading = false;
+      });
+      return;
+    }
+    // expires_in is relative seconds; the runtime stores an absolute unix
+    // timestamp in seconds.
+    final seconds = expiresIn != null ? num.tryParse(expiresIn)?.toInt() : null;
+    final expiresAt = seconds != null
+        ? DateTime.now().millisecondsSinceEpoch ~/ 1000 + seconds
+        : null;
+    Navigator.of(context).pop(
+      rust.AuthCreds.oAuth(
+        accessToken: accessToken,
+        refreshToken: refreshToken,
+        expiresAt: expiresAt,
+      ),
+    );
   }
 
   @override
@@ -419,19 +443,19 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
           ],
         ),
       ),
-      actions: _loading
-          ? []
-          : [
-              DionTextbutton(
-                child: const Text('Cancel'),
-                onPressed: () => Navigator.of(context).pop(),
-              ),
-              if (_error == null)
-                DionTextbutton(
-                  onPressed: _handleOAuth,
-                  child: const Text('Authorize'),
-                ),
-            ],
+      // Cancel stays available while waiting: the browser flow may never
+      // call back (closed tab, denied consent without a redirect).
+      actions: [
+        DionTextbutton(
+          child: const Text('Cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        if (!_loading)
+          DionTextbutton(
+            onPressed: _handleOAuth,
+            child: Text(_error == null ? 'Authorize' : 'Retry'),
+          ),
+      ],
     );
   }
 }
