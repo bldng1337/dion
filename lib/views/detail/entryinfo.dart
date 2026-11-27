@@ -736,8 +736,18 @@ class _LibraryButtonState extends State<_LibraryButton> {
   }
 
   void _removePicker() {
-    _pickerEntry?.remove();
+    final entry = _pickerEntry;
     _pickerEntry = null;
+    if (entry == null) return;
+    entry.remove();
+    entry.dispose();
+  }
+
+  @override
+  void dispose() {
+    // The picker lives in the root overlay, which outlives this page.
+    _removePicker();
+    super.dispose();
   }
 
   Future<void> _applyPickerResult(LibraryPickerResult result) async {

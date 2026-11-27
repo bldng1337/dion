@@ -42,18 +42,38 @@ Future<void> showEditCategories(
     return;
   }
   final overlay = Overlay.of(context, rootOverlay: true);
+  // The root overlay outlives the page; leaving it (back gesture, deep link)
+  // must take the picker along instead of stranding its scrim.
+  final routeAnimation = ModalRoute.of(context)?.animation;
   late final OverlayEntry overlayEntry;
+  var removed = false;
+  late final AnimationStatusListener onRouteStatus;
+  void remove() {
+    if (removed) return;
+    removed = true;
+    routeAnimation?.removeStatusListener(onRouteStatus);
+    overlayEntry.remove();
+    overlayEntry.dispose();
+  }
+
+  onRouteStatus = (status) {
+    if (status == AnimationStatus.reverse ||
+        status == AnimationStatus.dismissed) {
+      remove();
+    }
+  };
   overlayEntry = OverlayEntry(
     builder: (context) => _CategoryPickerOverlay(
       anchor: anchor,
       entry: entry,
-      onDismiss: () => overlayEntry.remove(),
+      onDismiss: remove,
       onCommit: (categories) {
-        overlayEntry.remove();
+        remove();
         _assignCategories(entry, categories);
       },
     ),
   );
+  routeAnimation?.addStatusListener(onRouteStatus);
   overlay.insert(overlayEntry);
 }
 
