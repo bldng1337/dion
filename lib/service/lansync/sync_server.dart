@@ -83,6 +83,10 @@ class LanSyncServer {
 
   final SyncLock _requestQueue = SyncLock();
 
+  /// Serializes start/stop/restart; overlapping calls would bind twice or
+  /// close the server another call just bound.
+  final SyncLock _lifecycle = SyncLock();
+
   bool _promptOpen = false;
   DateTime _promptBlockedUntil = DateTime.fromMillisecondsSinceEpoch(0);
 
@@ -100,7 +104,10 @@ class LanSyncServer {
   int? get port => _server?.port;
   bool get isRunning => _server != null;
 
-  Future<int> start({dynamic address, int port = 0}) async {
+  Future<int> start({dynamic address, int port = 0}) =>
+      _lifecycle.run(() => _start(address: address, port: port));
+
+  Future<int> _start({dynamic address, int port = 0}) async {
     if (_server != null) return _server!.port;
     final context = _identity.buildContext(
       trustedCertPems: _pairingStore.trustedCertPems,
@@ -124,13 +131,15 @@ class LanSyncServer {
 
   /// Rebuild the [SecurityContext] (e.g. after a pairing change) and rebind.
   /// The port is preserved so mDNS advertisement stays valid.
-  Future<void> restart() async {
+  Future<void> restart() => _lifecycle.run(() async {
     final boundPort = _server?.port;
-    await stop();
-    await start(port: boundPort ?? 0);
-  }
+    await _stop();
+    await _start(port: boundPort ?? 0);
+  });
 
-  Future<void> stop() async {
+  Future<void> stop() => _lifecycle.run(_stop);
+
+  Future<void> _stop() async {
     _sessionSweeper?.cancel();
     _sessionSweeper = null;
     _sessions.clear();
@@ -171,7 +180,12 @@ class LanSyncServer {
           'error': 'internal error',
         });
       } catch (_) {
-        unawaited(req.response.detachSocket().then((s) => s.destroy()).catchError((_) {}));
+        unawaited(
+          req.response
+              .detachSocket()
+              .then((s) => s.destroy())
+              .catchError((_) {}),
+        );
       }
     }
   }
@@ -183,7 +197,7 @@ class LanSyncServer {
     // hard error. For sync routes the metis sync() call also checks schema
     // versions, but we still gate on protocol version.
     if (path == '/info' && req.method == 'GET') {
-      _respond(
+      await _respond(
         req,
         HttpStatus.ok,
         _identity.toInfo().toJson(),
@@ -193,7 +207,7 @@ class LanSyncServer {
     }
 
     if (pv != null && int.tryParse(pv) != dionSyncProtocolVersion) {
-      _respond(req, HttpStatus.badRequest, {
+      await _respond(req, HttpStatus.badRequest, {
         'error': 'protocol version mismatch',
       }, version: dionSyncProtocolVersion);
       return;
@@ -213,7 +227,7 @@ class LanSyncServer {
     if (_isMtlsRoute(path)) {
       final authorized = _authorize(req);
       if (!authorized) {
-        _respond(req, HttpStatus.unauthorized, {
+        await _respond(req, HttpStatus.unauthorized, {
           'error': 'client cert required',
         }, version: dionSyncProtocolVersion);
         return;
@@ -231,7 +245,7 @@ class LanSyncServer {
       return;
     }
 
-    _respond(req, HttpStatus.notFound, {
+    await _respond(req, HttpStatus.notFound, {
       'error': 'not found',
     }, version: dionSyncProtocolVersion);
   }
@@ -321,7 +335,7 @@ class LanSyncServer {
   Future<void> _handlePairInit(HttpRequest req) async {
     final body = await _readJson(req);
     if (body == null) {
-      _respond(req, HttpStatus.badRequest, {
+      await _respond(req, HttpStatus.badRequest, {
         'error': 'invalid body',
       }, version: dionSyncProtocolVersion);
       return;
@@ -335,7 +349,7 @@ class LanSyncServer {
     final tbs = canonicalPairingTbs(peerInfo);
     if (msg.signature == null ||
         !verifyPayload(peerInfo.certPem, tbs, msg.signature!)) {
-      _respond(req, HttpStatus.forbidden, {
+      await _respond(req, HttpStatus.forbidden, {
         'error': 'invalid signature',
       }, version: dionSyncProtocolVersion);
       return;
@@ -343,21 +357,21 @@ class LanSyncServer {
     // The fingerprint must match the cert in the body, not a stale value.
     final peerFp = fingerprintOf(peerInfo.certPem);
     if (peerFp != peerInfo.fingerprint) {
-      _respond(req, HttpStatus.forbidden, {
+      await _respond(req, HttpStatus.forbidden, {
         'error': 'cert fingerprint mismatch',
       }, version: dionSyncProtocolVersion);
       return;
     }
     // Reject if already paired.
     if (_pairingStore.containsFingerprint(peerFp)) {
-      _respond(req, HttpStatus.conflict, {
+      await _respond(req, HttpStatus.conflict, {
         'error': 'already paired',
       }, version: dionSyncProtocolVersion);
       return;
     }
 
     if (_promptOpen || DateTime.now().isBefore(_promptBlockedUntil)) {
-      _respond(req, HttpStatus.tooManyRequests, {
+      await _respond(req, HttpStatus.tooManyRequests, {
         'error': 'another pairing request is pending',
       }, version: dionSyncProtocolVersion);
       return;
@@ -373,7 +387,7 @@ class LanSyncServer {
     );
     _sessions[sessionId] = session;
 
-    _respond(
+    await _respond(
       req,
       HttpStatus.ok,
       PairInitMessage(info: _identity.toInfo(), sessionId: sessionId).toJson(),
@@ -397,7 +411,7 @@ class LanSyncServer {
   Future<void> _handlePairConfirm(HttpRequest req) async {
     final body = await _readJson(req);
     if (body == null) {
-      _respond(req, HttpStatus.badRequest, {
+      await _respond(req, HttpStatus.badRequest, {
         'error': 'invalid body',
       }, version: dionSyncProtocolVersion);
       return;
@@ -405,7 +419,7 @@ class LanSyncServer {
     final msg = PairConfirmMessage.fromJson(body);
     final session = _sessions.remove(msg.sessionId);
     if (session == null || session.isExpired) {
-      _respond(
+      await _respond(
         req,
         HttpStatus.notFound,
         const PairConfirmResult(
@@ -424,7 +438,7 @@ class LanSyncServer {
           Uint8List.fromList(utf8.encode(msg.sessionId)),
           msg.signature!,
         )) {
-      _respond(
+      await _respond(
         req,
         HttpStatus.forbidden,
         const PairConfirmResult(paired: false, error: 'cert mismatch').toJson(),
