@@ -64,7 +64,8 @@ class _SettingsPopupState extends State<SettingsPopup>
       await widget.entry.extension?.save();
     });
     db.getCategories().then((categories) {
-      if (categories.isEmpty) return;
+      // disposedBy throws once the scope is gone.
+      if (!mounted || categories.isEmpty) return;
       controller = MultiDropdownController<Category>()..disposedBy(scope);
       controller!.setItems(
         categories.map((e) => MultiDropdownItem(label: e.name, value: e)),
