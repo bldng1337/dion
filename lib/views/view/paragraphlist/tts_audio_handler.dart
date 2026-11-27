@@ -58,15 +58,19 @@ class TtsAudioHandler extends BaseAudioHandler {
     required bool playing,
     AudioProcessingState processing = AudioProcessingState.ready,
   }) {
+    final controls = _ttsControls(playing: playing, hasNext: _hasNext);
     playbackState.add(
       PlaybackState(
-        controls: _ttsControls(playing: playing, hasNext: _hasNext),
+        controls: controls,
         systemActions: const {
           MediaAction.seek,
           MediaAction.seekForward,
           MediaAction.seekBackward,
         },
-        androidCompactActionIndices: const [0, 1],
+        // Indices past the end of controls crash the Android notification.
+        androidCompactActionIndices: [
+          for (var i = 0; i < controls.length && i < 3; i++) i,
+        ],
         processingState: processing,
         playing: playing,
       ),
