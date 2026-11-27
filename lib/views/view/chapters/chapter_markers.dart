@@ -202,11 +202,21 @@ class _ChapterMarkerPainter extends CustomPainter {
       oldDelegate.geometry != geometry;
 }
 
-class ChapterSkipButton extends StatelessWidget {
+class ChapterSkipButton extends StatefulWidget {
   final ChapterController controller;
   final Color? color;
 
   const ChapterSkipButton({super.key, required this.controller, this.color});
+
+  @override
+  State<ChapterSkipButton> createState() => _ChapterSkipButtonState();
+}
+
+class _ChapterSkipButtonState extends State<ChapterSkipButton> {
+  ChapterKind? _shownKind;
+
+  ChapterController get controller => widget.controller;
+  Color? get color => widget.color;
 
   static const _kindLabels = {
     ChapterKind.intro: 'Intro',
@@ -221,8 +231,10 @@ class ChapterSkipButton extends StatelessWidget {
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
-        final kind = controller.currentChapter?.kind;
-        final visible = controller.canSkipCurrent && kind != null;
+        final current = controller.currentChapter?.kind;
+        final visible = controller.canSkipCurrent && current != null;
+        if (visible) _shownKind = current;
+        final kind = _shownKind;
         return AnimatedOpacity(
           opacity: visible ? 1 : 0,
           duration: DionDuration.normal,
