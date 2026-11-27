@@ -285,9 +285,11 @@ class TailnetTransport {
           node.stableNodeId: node,
     };
     final before = _known.length;
-    _known.removeWhere(
-      (id, peer) => candidates[id]?.ipv4 != peer.address.address,
-    );
+    _known.removeWhere((id, peer) {
+      if (candidates[id]?.ipv4 == peer.address.address) return false;
+      unawaited(_dropForwarder(peer.address.address, dionSyncTailnetPort));
+      return true;
+    });
     if (_known.length != before) _publish();
     for (final node in candidates.values) {
       if (_known.containsKey(node.stableNodeId)) continue;
@@ -324,6 +326,10 @@ class TailnetTransport {
       _publish();
     } catch (e) {
       logger.d('Tailnet sync: ${node.hostName} ($ip) is not reachable: $e');
+      // Otherwise every unreachable node keeps a loopback listener open.
+      if (generation == _generation) {
+        await _dropForwarder(ip, dionSyncTailnetPort);
+      }
     } finally {
       if (generation == _generation) _probing.remove(node.stableNodeId);
     }
@@ -341,6 +347,16 @@ class TailnetTransport {
     } catch (_) {
       if (identical(_forwarders[key], forwarder)) _forwarders.remove(key);
       rethrow;
+    }
+  }
+
+  Future<void> _dropForwarder(String host, int port) async {
+    final forwarder = _forwarders.remove('$host:$port');
+    if (forwarder == null) return;
+    try {
+      await (await forwarder).close();
+    } catch (_) {
+      // A forwarder that never opened has nothing to close.
     }
   }
 
