@@ -363,6 +363,8 @@ class ParagraphReaderSettings extends StatelessWidget {
                     .tts
                     .regularise
                     .stripSeparators,
+              ).conditional(
+                settings.readerSettings.paragraphreader.tts.regularise.enabled,
               ),
               SettingToggle(
                 title: 'Collapse Blank Lines',
@@ -373,10 +375,10 @@ class ParagraphReaderSettings extends StatelessWidget {
                     .tts
                     .regularise
                     .collapseBlankLines,
+              ).conditional(
+                settings.readerSettings.paragraphreader.tts.regularise.enabled,
               ),
             ],
-          ).conditional(
-            settings.readerSettings.paragraphreader.tts.regularise.enabled,
           ),
         ],
       ),
