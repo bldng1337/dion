@@ -70,7 +70,12 @@ class _SimplePdfReaderState extends State<SimplePdfReader>
       epdata.progress = page.toString();
     }
     SessionData.of(context)?.manager.keepSessionAlive(saveToDb: true);
-    if (!epdata.finished && page == controller.pageCount) {
+    _markFinishedIfLast(controller);
+  }
+
+  void _markFinishedIfLast(PdfViewerController controller) {
+    final epdata = widget.source.episode.data;
+    if (!epdata.finished && controller.pageNumber == controller.pageCount) {
       epdata.finished = true;
       widget.source.episode.save();
     }
