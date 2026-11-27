@@ -803,7 +803,9 @@ class ExtensionAdapter with ChangeNotifier {
   final _extensions = <Extension>[];
   final rust.ProxyAdapter adapter;
   final String name;
-  bool _reloading = false;
+
+  final _ops = KeyedMutex();
+  Future<void>? _pendingReload;
   ExtensionAdapter(this.name, this.adapter);
 
   void storeIcon(Extension ext) {
@@ -822,14 +824,14 @@ class ExtensionAdapter with ChangeNotifier {
     }());
   }
 
-  Future<void> reload() async {
-    if (_reloading) {
-      // Overlapping reloads (or a reload racing install) would interleave
-      // the clear/addAll below and produce duplicate entries.
-      return;
-    }
-    _reloading = true;
-    try {
+  Future<void> reload() {
+    return _pendingReload ??= _ops
+        .run('ops', _reload)
+        .whenComplete(() => _pendingReload = null);
+  }
+
+  Future<void> _reload() async {
+    {
       final exts = await adapter.getExtensions();
       final db = await locateAsync<Database>();
       // Build the full new list before swapping so one broken extension
@@ -859,8 +861,6 @@ class ExtensionAdapter with ChangeNotifier {
           ext.dispose();
         }
       }
-    } finally {
-      _reloading = false;
     }
   }
 
@@ -888,6 +888,14 @@ class ExtensionAdapter with ChangeNotifier {
   Future<void> install(
     String location, {
     List<rust.Permission>? grantPermissions,
+  }) => _ops.run(
+    'ops',
+    () => _install(location, grantPermissions: grantPermissions),
+  );
+
+  Future<void> _install(
+    String location, {
+    List<rust.Permission>? grantPermissions,
   }) async {
     final ext = await adapter.install(location: location);
     if (grantPermissions != null && grantPermissions.isNotEmpty) {
@@ -912,7 +920,10 @@ class ExtensionAdapter with ChangeNotifier {
     }
   }
 
-  Future<void> uninstall(Extension ext) async {
+  Future<void> uninstall(Extension ext) =>
+      _ops.run('ops', () => _uninstall(ext));
+
+  Future<void> _uninstall(Extension ext) async {
     await adapter.uninstall(ext: ext._proxy);
     await locate<Database>().setExtensionMetaData(
       ext.meta.copyWith(removed: true),
