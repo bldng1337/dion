@@ -141,6 +141,10 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
         setState(() {
           exception = null;
           currentVideo = source.source as Source_Video;
+          // A previous episode's track index may not exist in this one.
+          if (subtitles.isNotEmpty && subtitleIndex.value >= subtitles.length) {
+            subtitleIndex.value = 0;
+          }
         });
         final prog = source.episode.data.progress?.split(':');
         Duration startduration = Duration.zero;
@@ -252,7 +256,8 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
 
     player.stream.completed
         .listen((event) {
-          if (!event) {
+          // Opening the next stream reports the previous one as completed.
+          if (!event || loading) {
             return;
           }
           if (!mounted) {
@@ -317,7 +322,6 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
   @override
   void dispose() {
     widget.source.episode.save();
-    player?.dispose();
     super.dispose();
   }
 
@@ -450,21 +454,17 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
                 label: '${item.$2.name} (${item.$2.lang})',
                 labelWidget: Row(
                   children: [
-                    CountryFlag.fromLanguageCode(
-                      item.$2.lang,
-                      height: 16,
-                      width: 16,
-                    ),
+                    _languageIcon(item.$2.lang, Icons.videocam),
                     5.widthBox,
                     Text(item.$2.name),
                   ],
                 ),
                 selectedItemWidget: Row(
                   children: [
-                    CountryFlag.fromLanguageCode(
+                    _languageIcon(
                       item.$2.lang,
-                      height: 16,
-                      width: 16,
+                      Icons.videocam,
+                      color: isFullscreen ? Colors.white : null,
                     ),
                     5.widthBox,
                     Text(
@@ -480,12 +480,15 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
             .toList(),
         onChanged: (value) {
           if (value == null) return;
-          streamIndex.value = value;
+          // The bar reads the index while building but does not listen to it.
+          setState(() => streamIndex.value = value);
         },
       ).paddingOnly(right: 10, left: 2),
     if (subtitles.isNotEmpty)
       DionDropdown<int>(
-        value: subtitleIndex.value,
+        value: subtitleIndex.value < subtitles.length
+            ? subtitleIndex.value
+            : -1,
         items: [
           DionDropdownItemWidget(
             value: -1,
@@ -513,34 +516,23 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
             ),
           ),
           ...subtitles.indexed.map((item) {
-            final hasIcon = FlagCode.fromLanguageCode(item.$2.lang) != null;
             return DionDropdownItemWidget(
               value: item.$1,
               label: item.$2.title,
               labelWidget: Row(
                 children: [
-                  if (hasIcon)
-                    CountryFlag.fromLanguageCode(
-                      item.$2.lang,
-                      height: 16,
-                      width: 16,
-                    )
-                  else
-                    const Icon(Icons.subtitles, size: 16),
+                  _languageIcon(item.$2.lang, Icons.subtitles),
                   5.widthBox,
                   Text(item.$2.title),
                 ],
               ),
               selectedItemWidget: Row(
                 children: [
-                  if (hasIcon)
-                    CountryFlag.fromLanguageCode(
-                      item.$2.lang,
-                      height: 16,
-                      width: 16,
-                    )
-                  else
-                    const Icon(Icons.subtitles, size: 16),
+                  _languageIcon(
+                    item.$2.lang,
+                    Icons.subtitles,
+                    color: isFullscreen ? Colors.white : null,
+                  ),
                   5.widthBox,
                   Text(
                     item.$2.title,
@@ -553,7 +545,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
         ],
         onChanged: (value) {
           if (value == null) return;
-          subtitleIndex.value = value;
+          setState(() => subtitleIndex.value = value);
         },
       ),
   ];
