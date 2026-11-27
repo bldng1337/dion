@@ -54,6 +54,14 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   bool _suggestionsLoading = false;
   int _requestId = 0;
 
+  int? _dismissedLinkStart;
+
+  (int, String)? get _activeLinkToken {
+    final token = _openLinkToken;
+    if (token == null || token.$1 == _dismissedLinkStart) return null;
+    return token;
+  }
+
   final GlobalKey _textFieldKey = GlobalKey();
   final GlobalKey _editorStackKey = GlobalKey();
 
@@ -121,7 +129,11 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   }
 
   void _updateSuggestions() {
-    final token = _openLinkToken;
+    final open = _openLinkToken;
+    if (open == null || open.$1 != _dismissedLinkStart) {
+      _dismissedLinkStart = null;
+    }
+    final token = _activeLinkToken;
     if (token == null) {
       _hideSuggestions();
       return;
@@ -222,6 +234,9 @@ class _NoteEditorPageState extends State<NoteEditorPage>
         error: e,
         stackTrace: stack,
       );
+      if (mounted && request == _requestId) {
+        setState(() => _suggestionsLoading = false);
+      }
     }
   }
 
@@ -230,7 +245,20 @@ class _NoteEditorPageState extends State<NoteEditorPage>
     String chapterQuery,
   ) async {
     final request = ++_requestId;
-    final entry = await findEntryByTitle(titlePart);
+    final EntrySaved? entry;
+    try {
+      entry = await findEntryByTitle(titlePart);
+    } catch (e, stack) {
+      logger.e(
+        'Error looking up entry for note link',
+        error: e,
+        stackTrace: stack,
+      );
+      if (mounted && request == _requestId) {
+        setState(() => _suggestionsLoading = false);
+      }
+      return;
+    }
     if (!mounted || request != _requestId) return;
     setState(() {
       _suggestions = entry == null
@@ -276,7 +304,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   }
 
   KeyEventResult _handleEditorKey(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent || _openLinkToken == null) {
+    if (event is! KeyDownEvent || _activeLinkToken == null) {
       return KeyEventResult.ignored;
     }
     final key = event.logicalKey;
@@ -302,6 +330,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.escape) {
+      setState(() => _dismissedLinkStart = _openLinkToken?.$1);
       _hideSuggestions();
       return KeyEventResult.handled;
     }
@@ -395,7 +424,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
               ),
             ),
           ),
-          if (_openLinkToken != null)
+          if (_activeLinkToken != null)
             _buildSuggestionPanel(context, constraints),
         ],
       ),
