@@ -90,34 +90,42 @@ class _InfiniteParagraphListReaderState
         builder: (context, child) =>
             DionTextScroll(widget.supplier.episode.name),
       ),
+      // Scrolling switches the current episode through the supplier, so the
+      // per-episode actions follow it instead of the episode at build time.
       actions: [
-        DionIconbutton(
-          tooltip: widget.supplier.episode.data.bookmark
-              ? 'Remove Bookmark'
-              : 'Add Bookmark',
-          icon: Icon(
-            widget.supplier.episode.data.bookmark
-                ? Icons.bookmark
-                : Icons.bookmark_border,
+        ListenableBuilder(
+          listenable: widget.supplier,
+          builder: (context, _) => DionIconbutton(
+            tooltip: widget.supplier.episode.data.bookmark
+                ? 'Remove Bookmark'
+                : 'Add Bookmark',
+            icon: Icon(
+              widget.supplier.episode.data.bookmark
+                  ? Icons.bookmark
+                  : Icons.bookmark_border,
+            ),
+            onPressed: () async {
+              widget.supplier.episode.data.bookmark =
+                  !widget.supplier.episode.data.bookmark;
+              await widget.supplier.episode.save();
+              if (mounted) {
+                setState(() {});
+              }
+            },
           ),
-          onPressed: () async {
-            widget.supplier.episode.data.bookmark =
-                !widget.supplier.episode.data.bookmark;
-            await widget.supplier.episode.save();
-            if (mounted) {
-              setState(() {});
-            }
-          },
         ),
         if (widget.supplier.episode.entry is EntrySaved)
-          DionIconbutton(
-            tooltip: 'Chapter Note',
-            icon: Icon(
-              widget.supplier.episode.data.note == null
-                  ? Icons.sticky_note_2_outlined
-                  : Icons.sticky_note_2,
+          ListenableBuilder(
+            listenable: widget.supplier,
+            builder: (context, _) => DionIconbutton(
+              tooltip: 'Chapter Note',
+              icon: Icon(
+                widget.supplier.episode.data.note == null
+                    ? Icons.sticky_note_2_outlined
+                    : Icons.sticky_note_2,
+              ),
+              onPressed: _openNote,
             ),
-            onPressed: _openNote,
           ),
         DionIconbutton(
           tooltip: 'Open in Browser',
