@@ -272,9 +272,7 @@ DEFINE INDEX IF NOT EXISTS activity_entry_uid_idx ON TABLE activity FIELDS entry
       final dir = await locateAsync<DirectoryProvider>();
       currentdb = await AdapterSurrealDB.connect(
         'surrealkv://${dir.databasepath.absolute.path}',
-        opts: const Options(
-          experimentalUpgradeFrom3X: true,
-        ),
+        opts: const Options(experimentalUpgradeFrom3X: true),
         shareTag: dbShareTag,
       );
       initTimings['connect'] = total.elapsed;
@@ -485,35 +483,32 @@ DEFINE INDEX IF NOT EXISTS activity_entry_uid_idx ON TABLE activity FIELDS entry
     final conditions = <String>[];
     final vars = <String, dynamic>{};
     scope.writeCondition(conditions, vars);
-    final downloadedUids = filters.downloadStates.isEmpty
-        ? const <String>{}
-        : await _downloadedUids();
-    filters.writeConditions(conditions, vars, downloadedUids: downloadedUids);
+    final downloadedIds = filters.downloadStates.isEmpty
+        ? const <DBRecord>{}
+        : await _downloadedEntryIds();
+    filters.writeConditions(conditions, vars, downloadedIds: downloadedIds);
     if (conditions.isEmpty) return ('', vars);
     return (' WHERE ${conditions.join(' AND ')}', vars);
   }
 
-  Set<String>? _downloadedUidsCache;
+  Set<DBRecord>? _downloadedUidsCache;
   int _downloadedUidsRevision = -1;
 
-  // Download directories carry one-way sanitised ids, so they can only be
-  // matched against entries by re-encoding every saved entry's id. Cached
-  // until downloads or saved entries change.
-  Future<Set<String>> _downloadedUids() async {
+  Future<Set<DBRecord>> _downloadedEntryIds() async {
     final revision = locate<DownloadService>().downloadsRevision;
     final cached = _downloadedUidsCache;
     if (cached != null && _downloadedUidsRevision == revision) {
       return cached;
     }
     final keys = await locate<DownloadService>().downloadedEntryKeys();
-    final uids = <String>{
+    final ids = <DBRecord>{
       for (final (extensionId, uid) in await getEntryKeys())
         if (keys.contains('${pathEncode(extensionId)}/${pathEncode(uid)}'))
-          uid,
+          constructEntryDBRecord(EntryId(uid: uid), extensionId),
     };
-    _downloadedUidsCache = uids;
+    _downloadedUidsCache = ids;
     _downloadedUidsRevision = revision;
-    return uids;
+    return ids;
   }
 
   /// `(bound extension id, entry uid)` of every saved entry. A projection,
@@ -750,13 +745,14 @@ ORDER BY dayStr ASC
     final [aggRes] = await db.query(
       '''
 SELECT
+  entry.boundExtensionId AS ext,
   entry.entry.id.uid AS uid,
   math::sum(duration) AS total
 FROM activity
 WHERE
   time >= \$start AND
   duration > 0
-GROUP BY uid
+GROUP BY ext, uid
 ORDER BY total DESC
 '''
           .trim(),
@@ -765,32 +761,40 @@ ORDER BY total DESC
 
     if (aggRes is! List || aggRes.isEmpty) return [];
 
-    final order = <String>[];
-    final totals = <String, Duration>{};
+    final order = <(String, String)>[];
+    final totals = <(String, String), Duration>{};
     for (final row in aggRes) {
       if (row is! Map) continue;
+      final ext = row['ext'];
       final uid = row['uid'];
       final total = row['total'];
-      if (uid is! String || total == null) continue;
-      order.add(uid);
-      totals[uid] = Duration(seconds: (total as num).toInt());
+      if (ext is! String || uid is! String || total == null) continue;
+      order.add((ext, uid));
+      totals[(ext, uid)] = Duration(seconds: (total as num).toInt());
     }
     if (order.isEmpty) return [];
 
-    final byUid = <String, Entry>{};
+    (String, String) keyOf(Entry e) => (e.boundExtensionId, e.id.uid);
+    final byKey = <(String, String), Entry>{};
     final saved = await _getEntriesSQL(
-      'SELECT * FROM type::table(\$entry) WHERE entry.id.uid IN \$uids',
-      {'entry': entryTable.tb, 'uids': order},
+      'SELECT * FROM type::table(\$entry) WHERE id IN \$ids',
+      {
+        'entry': entryTable.tb,
+        'ids': [
+          for (final (ext, uid) in order)
+            constructEntryDBRecord(EntryId(uid: uid), ext),
+        ],
+      },
     ).toList();
     for (final e in saved) {
-      byUid[e.id.uid] = e;
+      byKey[keyOf(e)] = e;
     }
 
-    final missing = order.where((u) => !byUid.containsKey(u)).toList();
+    final missing = order.where((k) => !byKey.containsKey(k)).toList();
     if (missing.isNotEmpty) {
       final [actRes] = await db.query(
         'SELECT entry, time FROM activity WHERE entry.entry.id.uid IN \$uids ORDER BY time DESC',
-        vars: {'uids': missing},
+        vars: {'uids': missing.map((k) => k.$2).toSet().toList()},
       );
       if (actRes is List) {
         for (final row in actRes) {
@@ -801,7 +805,7 @@ ORDER BY total DESC
             final entry = Entry.fromJson(
               Map<String, dynamic>.from(entryJson as Map),
             );
-            byUid.putIfAbsent(entry.id.uid, () => entry);
+            byKey.putIfAbsent(keyOf(entry), () => entry);
           } catch (e, stack) {
             logger.e(
               'Failed to parse activity entry payload',
@@ -814,44 +818,59 @@ ORDER BY total DESC
     }
 
     return [
-      for (final uid in order)
-        if (byUid.containsKey(uid) && totals[uid] != null)
-          EntryDuration(entry: byUid[uid]!, duration: totals[uid]!),
+      for (final key in order)
+        if (byKey[key] case final entry?)
+          EntryDuration(entry: entry, duration: totals[key]!),
     ];
   }
 
-  /// Best representation of each activity's entry, keyed by entry uid: the
-  /// saved library row when present (fresh covers, genres, ...), otherwise
-  /// the payload snapshot stored on the activity itself.
   Future<Map<String, Entry>> resolveActivityEntries(
     Iterable<Activity> activities,
   ) async {
-    final byUid = <String, Entry>{};
-    final uids = <String>{
+    final byKey = <String, Entry>{};
+    final ids = <DBRecord>{
       for (final activity in activities)
-        if (activity is EpisodeActivity) activity.entry.id.uid,
+        if (activity is EpisodeActivity) activity.entry.dbId,
     };
-    if (uids.isEmpty) return byUid;
+    if (ids.isEmpty) return byKey;
 
     final saved = await _getEntriesSQL(
-      'SELECT * FROM type::table(\$entry) WHERE entry.id.uid IN \$uids',
-      {'entry': entryTable.tb, 'uids': uids.toList()},
+      'SELECT * FROM type::table(\$entry) WHERE id IN \$ids',
+      {'entry': entryTable.tb, 'ids': ids.toList()},
     ).toList();
     for (final entry in saved) {
-      byUid[entry.id.uid] = entry;
+      byKey[entry.key] = entry;
     }
     for (final activity in activities) {
       if (activity is! EpisodeActivity) continue;
-      byUid.putIfAbsent(activity.entry.id.uid, () => activity.entry);
+      byKey.putIfAbsent(activity.entry.key, () => activity.entry);
     }
-    return byUid;
+    return byKey;
   }
 
-  Future<EntrySaved?> getSavedById(EntryId entry) async {
-    return await _getEntriesSQL(
+  Future<EntrySaved?> getSavedById(EntryId id, String extensionId) async {
+    return await adapter.selectDataClass<EntrySaved>(
+      constructEntryDBRecord(id, extensionId),
+    );
+  }
+
+  Future<EntrySaved?> getSavedForExtension(
+    EntryId id,
+    String extensionId,
+  ) async {
+    final bound = await getSavedById(id, extensionId);
+    if (bound != null) return bound;
+    final candidates = await _getEntriesSQL(
       'SELECT * FROM type::table(\$entry) WHERE entry.id.uid = \$id',
-      {'entry': entryTable.tb, 'id': entry.uid},
-    ).firstOrNull;
+      {'entry': entryTable.tb, 'id': id.uid},
+    ).toList();
+    return candidates
+        .where(
+          (e) =>
+              e.entryExtensions.any((x) => x.extensionId == extensionId) ||
+              e.sourceExtensions.any((x) => x.extensionId == extensionId),
+        )
+        .firstOrNull;
   }
 
   Future<EntrySaved?> isSaved(Entry entry) async {

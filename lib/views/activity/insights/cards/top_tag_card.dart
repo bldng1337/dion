@@ -41,10 +41,10 @@ class TopTagCard extends InsightCard<TopTagData> {
     for (final activity in context.activities) {
       // Only saved rows carry genres; payload snapshots have none, which
       // keeps the tally exact-match only instead of guessing tags.
-      final entry = context.entriesByUid[activity.entry.id.uid];
+      final entry = context.entriesByKey[activity.entry.key];
       final genres = entry is EntrySaved ? entry.genres : null;
       if (genres == null) continue;
-      final uid = activity.entry.id.uid;
+      final uid = activity.entry.key;
       uidDuration[uid] =
           (uidDuration[uid] ?? Duration.zero) + activity.duration;
       for (final genre in genres) {
@@ -74,7 +74,7 @@ class TopTagCard extends InsightCard<TopTagData> {
       entryCount: uids.length,
       topEntries: [
         for (final uid in members.take(3))
-          if (context.entriesByUid[uid] case final entry?) entry,
+          if (context.entriesByKey[uid] case final entry?) entry,
       ],
     );
   }

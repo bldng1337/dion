@@ -527,7 +527,10 @@ class _CustomUISlotState extends State<CustomUISlot> {
           final parsed = _parseEntrySettingKey(sub.key);
 
           if (parsed != null) {
-            final entry = await locate<Database>().getSavedById(parsed.$1);
+            final entry = await locate<Database>().getSavedForExtension(
+              parsed.$1,
+              ext.data.id,
+            );
             if (ext.data.id == entry?.boundExtensionId) {
               final sv = entry?.extensionSettings[parsed.$2]?.value;
               if (sv != null) {

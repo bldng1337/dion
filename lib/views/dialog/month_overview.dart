@@ -90,7 +90,7 @@ class _MonthStats {
       total += activity.duration;
       final verb = activity.entry.mediaType.activityVerb;
       byVerb[verb] = (byVerb[verb] ?? Duration.zero) + activity.duration;
-      final uid = activity.entry.id.uid;
+      final uid = activity.entry.key;
       final stat = byEntry.putIfAbsent(
         uid,
         () => _EntryStat(resolved[uid] ?? activity.entry),
@@ -201,7 +201,7 @@ class _YearData {
     final months = [for (var m = 1; m <= 12; m++) statsFor(DateTime(year, m))];
     final titles = {
       for (final month in months)
-        for (final stat in month.entries) stat.entry.id.uid,
+        for (final stat in month.entries) stat.entry.key,
     }.length;
     return _YearData._(year, months, statsFor(DateTime(year - 1, 12)), titles);
   }

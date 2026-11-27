@@ -997,7 +997,7 @@ class ExtensionService with ChangeNotifier {
         return rust.ExtensionClient.init(
           setEntrySetting: (entryId, key, value) async {
             final db = locate<Database>();
-            final entry = await db.getSavedById(entryId);
+            final entry = await db.getSavedForExtension(entryId, data.id);
             if (entry == null) {
               return;
             }

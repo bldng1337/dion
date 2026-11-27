@@ -62,6 +62,10 @@ abstract class Entry {
   }
 }
 
+extension EntryKey on Entry {//This is in a extension so all Impls dont have to implement it
+  String get key => '$boundExtensionId\u0000${id.uid}';
+}
+
 class EntryImpl implements Entry {
   final rust.Entry _entry;
   @override

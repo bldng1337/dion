@@ -86,7 +86,10 @@ void main() {
     expect(restoredCategories.map((c) => c.name), [categoryName]);
     expect(restoredCategories.single.index, 0);
 
-    final restoredEntry = await fresh.getSavedById(saved.first.id);
+    final restoredEntry = await fresh.getSavedById(
+      saved.first.id,
+      saved.first.boundExtensionId,
+    );
     expect(restoredEntry, isNotNull);
     expect(restoredEntry!.categories.map((c) => c.name), [categoryName]);
     expect(
@@ -130,7 +133,10 @@ void main() {
 
     final restoredCategories = await db.getCategories();
     expect(restoredCategories.map((c) => c.name), [categoryName]);
-    final restoredEntry = await db.getSavedById(saved.first.id);
+    final restoredEntry = await db.getSavedById(
+      saved.first.id,
+      saved.first.boundExtensionId,
+    );
     expect(restoredEntry, isNotNull);
     expect(restoredEntry!.categories.map((c) => c.name), [categoryName]);
   });

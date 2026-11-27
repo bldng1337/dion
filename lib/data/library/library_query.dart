@@ -1,5 +1,6 @@
 import 'package:dionysos/data/category.dart';
 import 'package:dionysos/service/extension.dart';
+import 'package:metis/metis.dart' show DBRecord;
 import 'package:rdion_runtime/rdion_runtime.dart' show MediaType, ReleaseStatus;
 
 sealed class EntryScope {
@@ -151,7 +152,7 @@ class LibraryFilters {
   void writeConditions(
     List<String> conditions,
     Map<String, dynamic> vars, {
-    Set<String> downloadedUids = const {},
+    Set<DBRecord> downloadedIds = const {},
   }) {
     if (mediaTypes.isNotEmpty) {
       // Stored as capitalized strings ("Video", "Audio", …).
@@ -167,11 +168,11 @@ class LibraryFilters {
       conditions.add('entry.status IN [$values]');
     }
     if (downloadStates.length == 1) {
-      vars['flt_downloaded'] = downloadedUids.toList();
+      vars['flt_downloaded'] = downloadedIds.toList();
       conditions.add(
         downloadStates.single == LibraryDownloadFilter.downloaded
-            ? 'entry.id.uid IN \$flt_downloaded'
-            : 'entry.id.uid NOT IN \$flt_downloaded',
+            ? 'id IN \$flt_downloaded'
+            : 'id NOT IN \$flt_downloaded',
       );
     }
     if (trackedOnly) {

@@ -25,13 +25,13 @@ class InsightContext {
 
   /// Resolved entry per activity entry uid: saved library row when present,
   /// activity payload snapshot otherwise.
-  final Map<String, Entry> entriesByUid;
+  final Map<String, Entry> entriesByKey;
 
   const InsightContext({
     required this.now,
     required this.activities,
     required this.dailyTotals,
-    required this.entriesByUid,
+    required this.entriesByKey,
   });
 
   static Future<InsightContext> load() async {
@@ -55,7 +55,7 @@ class InsightContext {
       now: now,
       activities: activities,
       dailyTotals: dailyTotals,
-      entriesByUid: entries,
+      entriesByKey: entries,
     );
   }
 
@@ -65,7 +65,7 @@ class InsightContext {
   /// The saved library row for [activity]'s entry when there is one,
   /// otherwise the snapshot stored with the activity.
   Entry entryFor(EpisodeActivity activity) =>
-      entriesByUid[activity.entry.id.uid] ?? activity.entry;
+      entriesByKey[activity.entry.key] ?? activity.entry;
 
   /// Activities at or after [start].
   Iterable<EpisodeActivity> activitiesSince(DateTime start) =>

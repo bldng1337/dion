@@ -71,6 +71,7 @@ Future<void> main() async {
     expect(categories, isNotEmpty);
     final category = categories.first;
     const someUid = 'bench-${_entryCount ~/ 2}';
+    final someExt = benchSourceIds[(_entryCount ~/ 2) % benchSourceIds.length];
 
     Future<List<EntrySaved>> page({
       EntryScope scope = const EntryScopeAll(),
@@ -111,8 +112,8 @@ Future<void> main() async {
       await db.countEntries(scope: EntryScopeCategory(category)),
       greaterThan(0),
     );
-    expect(await db.getSavedById(const rust.EntryId(uid: someUid)), isNotNull);
-    expect(await db.getSavedById(const rust.EntryId(uid: 'nope')), isNull);
+    expect(await db.getSavedById(const rust.EntryId(uid: someUid), someExt), isNotNull);
+    expect(await db.getSavedById(const rust.EntryId(uid: 'nope'), someExt), isNull);
     expect(await db.searchEntries('chronicles', 0, _pageSize).toList(), isNotEmpty);
     expect(await db.getEntryDurations(), isNotEmpty);
     expect(await db.getLastActivity(), isNotNull);
@@ -172,8 +173,8 @@ Future<void> main() async {
     await run('search_hit', () => db.searchEntries('chronicles', 0, _pageSize).toList());
     await run('search_miss', () => db.searchEntries('zzzznotfound', 0, _pageSize).toList());
 
-    await run('saved_by_id_hit', () => db.getSavedById(const rust.EntryId(uid: someUid)));
-    await run('saved_by_id_miss', () => db.getSavedById(const rust.EntryId(uid: 'nope')));
+    await run('saved_by_id_hit', () => db.getSavedById(const rust.EntryId(uid: someUid), someExt));
+    await run('saved_by_id_miss', () => db.getSavedById(const rust.EntryId(uid: 'nope'), someExt));
 
     await run('last_activity', () => db.getLastActivity());
     await run('activities_page', () => db.getActivities(0, 50).toList());

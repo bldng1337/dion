@@ -174,7 +174,10 @@ class AppLinksService {
       showToast('Invalid entry link', rust.ToastKind.error);
       return;
     }
-    final saved = await locate<Database>().getSavedById(rust.EntryId(uid: uid));
+    final saved = await locate<Database>().getSavedById(
+      rust.EntryId(uid: uid),
+      extensionId,
+    );
     final entry = saved ?? _placeholderEntry(uid, extensionId);
     if (entry == null) {
       showToast(
