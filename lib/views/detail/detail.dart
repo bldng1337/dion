@@ -292,13 +292,11 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final newentry =
-        (GoRouterState.of(context).extra! as List<Object?>)[0]! as Entry;
-    if (identical(newentry, _lastSeed)) {
+    final extra = GoRouterState.of(context).extra;
+    final newentry = extra is List<Object?> ? extra.firstOrNull : null;
+    if (newentry is! Entry || identical(newentry, _lastSeed)) {
       return;
     }
-    if (!mounted) return;
-    setState(() {});
     entry = newentry;
     _lastSeed = newentry;
     if (tok.isDisposed) {

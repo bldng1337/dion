@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:awesome_extensions/awesome_extensions_dart.dart';
+import 'package:dionysos/data/entry/entry.dart';
 import 'package:dionysos/data/entry/entry_saved.dart';
 import 'package:dionysos/data/source.dart';
 import 'package:dionysos/main.dart';
@@ -136,7 +137,8 @@ GoRouter getRoutes({String initialLocation = '/'}) => GoRouter(
         // Announce the episode/chapter name to screen readers instead of a
         // generic page label. The reader is opened with [EpisodePath] extra.
         final extra = state.extra;
-        final episodePath = extra is List<Object?> && extra.first is EpisodePath
+        final episodePath =
+            extra is List<Object?> && extra.firstOrNull is EpisodePath
             ? extra.first! as EpisodePath
             : null;
         return getTransition(
@@ -150,6 +152,12 @@ GoRouter getRoutes({String initialLocation = '/'}) => GoRouter(
     ),
     GoRoute(
       path: '/detail',
+      redirect: (context, state) {
+        final extra = state.extra;
+        return extra is List<Object?> && extra.firstOrNull is Entry
+            ? null
+            : '/library';
+      },
       pageBuilder: (context, state) => getTransition(
         context,
         state,
@@ -160,26 +168,28 @@ GoRouter getRoutes({String initialLocation = '/'}) => GoRouter(
     ),
     GoRoute(
       path: '/quotes',
+      redirect: _requireEntryExtra,
       pageBuilder: (context, state) => getTransition(
         context,
         state,
-        SavedQuotesView(
-          entry: (state.extra! as List<Object?>)[0]! as EntrySaved,
-        ),
+        SavedQuotesView(entry: _entryExtra(state)!),
         transition: Transition.fade,
         title: 'Saved Quotes',
       ),
     ),
     GoRoute(
       path: '/note',
+      redirect: _requireEntryExtra,
       pageBuilder: (context, state) {
         final extra = state.extra! as List<Object?>;
         return getTransition(
           context,
           state,
           NoteEditorPage(
-            entry: extra[0]! as EntrySaved,
-            episodeIndex: extra.length > 1 ? extra[1] as int? : null,
+            entry: _entryExtra(state)!,
+            episodeIndex: extra.length > 1 && extra[1] is int
+                ? extra[1]! as int
+                : null,
           ),
           transition: Transition.fade,
           title: 'Note',
@@ -188,6 +198,7 @@ GoRouter getRoutes({String initialLocation = '/'}) => GoRouter(
     ),
     GoRoute(
       path: '/migrate',
+      redirect: _requireEntryExtra,
       pageBuilder: (context, state) => getTransition(
         context,
         state,
@@ -407,6 +418,16 @@ Page getTransition(
     ),
   };
 }
+
+EntrySaved? _entryExtra(GoRouterState state) {
+  final extra = state.extra;
+  if (extra is! List<Object?>) return null;
+  final first = extra.firstOrNull;
+  return first is EntrySaved ? first : null;
+}
+
+String? _requireEntryExtra(BuildContext context, GoRouterState state) =>
+    _entryExtra(state) == null ? '/library' : null;
 
 class MyExtraCodec extends Codec<Object?, Object?> {
   /// Create a codec.

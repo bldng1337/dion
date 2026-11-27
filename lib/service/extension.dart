@@ -310,7 +310,22 @@ class Extension extends ChangeNotifier {
       case final rust.Action_NavEntry navEntry:
         final navContext = _navigatorContextOrNull();
         if (navContext == null) return;
-        GoRouter.of(navContext).push('/detail', extra: [navEntry.entry]);
+        final detailed = navEntry.entry;
+        final entry = EntryImpl(
+          rust.Entry(
+            id: detailed.id,
+            url: detailed.url,
+            title: detailed.titles.firstOrNull ?? '',
+            mediaType: detailed.mediaType,
+            cover: detailed.cover,
+            author: detailed.author,
+            rating: detailed.rating,
+            views: detailed.views,
+            length: detailed.length,
+          ),
+          id,
+        );
+        GoRouter.of(navContext).push('/detail', extra: [entry]);
       case final rust.Action_ShowToast toast:
         showToast(toast.message, toast.kind);
     }
