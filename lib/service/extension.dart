@@ -999,6 +999,29 @@ class ExtensionService with ChangeNotifier {
     return _entryLocks.run(entry.dbId.toString(), action);
   }
 
+  static String _secureKey(String extensionId, String key) =>
+      'ext:${extensionId.length}:$extensionId:$key';
+
+  Future<String?> _readSecure(String extensionId, String key) async {
+    final value = await storage.read(key: _secureKey(extensionId, key));
+    if (value != null) {
+      return value;
+    }
+    final legacyKey = '${extensionId}_$key';
+    final ambiguous = getExtensions().any(
+      (ext) => ext.id != extensionId && legacyKey.startsWith('${ext.id}_'),
+    );
+    if (ambiguous) {
+      return null;
+    }
+    final legacy = await storage.read(key: legacyKey);
+    if (legacy != null) {
+      await storage.write(key: _secureKey(extensionId, key), value: legacy);
+      await storage.delete(key: legacyKey);
+    }
+    return legacy;
+  }
+
   Future<rust.ManagerClient> getClient(String adapter) async {
     final dir = await locateAsync<DirectoryProvider>();
     final managerpath = dir.extensionpath.sub('${adapter}_extensions');
@@ -1076,8 +1099,7 @@ class ExtensionService with ChangeNotifier {
           },
           loadDataSecure: (key) async {
             try {
-              final value = await storage.read(key: '${data.id}_$key');
-              return value ?? '';
+              return await _readSecure(data.id, key) ?? '';
             } catch (e) {
               logger.e(
                 'Failed to read secure data $key for extension $data',
@@ -1088,7 +1110,7 @@ class ExtensionService with ChangeNotifier {
           },
           storeDataSecure: (String key, String value) async {
             try {
-              await storage.write(key: '${data.id}_$key', value: value);
+              await storage.write(key: _secureKey(data.id, key), value: value);
             } catch (e) {
               logger.e(
                 'Failed to store secure data $key for extension $data',
