@@ -245,10 +245,12 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
       ..disposedBy(scope);
 
     KeyObserver((event) {
-      if (_ctrlIsPressed == HardwareKeyboard.instance.isControlPressed) return;
-      setState(() {
-        _ctrlIsPressed = HardwareKeyboard.instance.isControlPressed;
-      });
+      if (_ctrlIsPressed != HardwareKeyboard.instance.isControlPressed) {
+        setState(() {
+          _ctrlIsPressed = HardwareKeyboard.instance.isControlPressed;
+        });
+      }
+      return false;
     }).disposedBy(scope);
 
     super.initState();
