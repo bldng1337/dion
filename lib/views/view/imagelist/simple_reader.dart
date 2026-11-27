@@ -564,7 +564,7 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
         shouldAnimate: false,
         loadingBuilder: (context) => Container(
           height: context.height * 1.2,
-          color: Colors.red,
+          color: context.surfaceMuted,
         ).applyShimmer(),
       ),
     );
