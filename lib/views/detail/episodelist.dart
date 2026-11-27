@@ -374,3 +374,34 @@ class EpisodeTile extends StatelessWidget {
     ).paddingSymmetric(vertical: 3, horizontal: 6);
   }
 }
+
+class _DownloadStatusBuilder extends StatefulWidget {
+  final EpisodePath episodepath;
+  final AsyncWidgetBuilder<DownloadStatus> builder;
+  const _DownloadStatusBuilder({
+    required this.episodepath,
+    required this.builder,
+  });
+
+  @override
+  State<_DownloadStatusBuilder> createState() => _DownloadStatusBuilderState();
+}
+
+class _DownloadStatusBuilderState extends State<_DownloadStatusBuilder> {
+  late Stream<DownloadStatus> _status = locate<DownloadService>().getStatus(
+    widget.episodepath,
+  );
+
+  @override
+  void didUpdateWidget(_DownloadStatusBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.episodepath != widget.episodepath) {
+      _status = locate<DownloadService>().getStatus(widget.episodepath);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder(stream: _status, builder: widget.builder);
+  }
+}
