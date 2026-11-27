@@ -18,6 +18,7 @@ import 'package:dionysos/service/extension.dart'
         TextStyle,
         WrapAlignment;
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/dispose_after_frame.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/media_type.dart';
 import 'package:dionysos/utils/service.dart';

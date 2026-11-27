@@ -3,6 +3,7 @@ import 'package:dionysos/data/entry/entry.dart';
 import 'package:dionysos/routes.dart';
 import 'package:dionysos/service/extension.dart' hide TextStyle;
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/dispose_after_frame.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/browse/browse.dart';
 import 'package:dionysos/views/settings/search_settings.dart';
@@ -37,8 +38,12 @@ class _SearchState extends State<Search>
     final query = GoRouterState.of(context).pathParameters['query'] ?? '';
     if (query == (lastquery ?? '')) return;
     lastquery = query;
-    search(query);
-    controller.text = query;
+    // Runs while building: no setState (a build follows anyway)
+    _replaceController(query);
+    datacontroller!.requestMore();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) controller.text = query;
+    });
   }
 
   @override
@@ -47,13 +52,15 @@ class _SearchState extends State<Search>
     await search(lastquery!);
   }
 
+  void _replaceController(String query) {
+    disposeAfterFrame(datacontroller);
+    datacontroller = DataSourceController<Entry>(
+      extensions.map((e) => e.search(query)).toList(),
+    );
+  }
+
   Future<void> search(String query) async {
-    datacontroller?.dispose();
-    setState(() {
-      datacontroller = DataSourceController<Entry>(
-        extensions.map((e) => e.search(query)).toList(),
-      );
-    });
+    setState(() => _replaceController(query));
     datacontroller!.requestMore();
   }
 
