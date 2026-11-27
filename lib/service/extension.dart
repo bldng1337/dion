@@ -1307,14 +1307,20 @@ class ExtensionService with ChangeNotifier {
 
   Future<bool> handleUrl(String url, {rust.CancelToken? token}) async {
     for (final e in getExtensions()) {
+      if (!e.isenabled) continue;
       final extUrlType = e
           .getExtensionTypeOrNull<rust.ExtensionType_URLHandler>();
       if (extUrlType == null) {
         continue;
       }
-      if (!extUrlType.urlPatterns.any(
-        (pattern) => RegExp(pattern).hasMatch(url),
-      )) {
+      if (!extUrlType.urlPatterns.any((pattern) {
+        try {
+          return RegExp(pattern).hasMatch(url);
+        } on FormatException catch (err) {
+          logger.w('Extension ${e.id} has an invalid url pattern', error: err);
+          return false;
+        }
+      })) {
         continue;
       }
       final result = await e.handleUrl(url, token: token);
