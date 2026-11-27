@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:awesome_extensions/awesome_extensions.dart' hide NavigatorExt;
 import 'package:dionysos/data/category.dart';
 import 'package:dionysos/data/entry/entry_detailed.dart';
@@ -413,15 +415,17 @@ class _LibrarySaveSheetState extends State<LibrarySaveSheet>
     return LayoutBuilder(
       builder: (context, overlayConstraints) {
         final overlaySize = overlayConstraints.biggest;
+        // On viewports narrower than the panel the upper bound would fall
+        // below the lower one, which clamp rejects.
         final left = widget.anchor.left.clamp(
           8.0,
-          overlaySize.width - _panelWidth - 8,
+          math.max<double>(8.0, overlaySize.width - _panelWidth - 8),
         );
         var top = widget.anchor.bottom + 8;
         if (overlaySize.height - top - 8 < 260) {
           // Not enough room below the button: keep a usable panel height by
           // shifting it up (possibly overlapping the button).
-          top = overlaySize.height - 260 - 8;
+          top = math.max(8.0, overlaySize.height - 260 - 8);
         }
         final maxHeight = (overlaySize.height - top - 8).clamp(200.0, 420.0);
         return Stack(
