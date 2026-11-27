@@ -414,8 +414,12 @@ class LanSyncService extends ChangeNotifier {
   }
 
   /// Listed for the local `/extensions/list` sync route.
+  /// Throws while extensions are still loading: an empty list would make a
+  /// peer think every extension is missing here.
   Future<List<ExtensionSyncInfo>> listInstalledExtensions() async {
-    if (!has<ExtensionService>()) return const [];
+    if (!has<ExtensionService>()) {
+      throw StateError('Extensions are still loading');
+    }
     final debugMocks = {MockExtension.mockId, MockTrackerExtension.mockId};
     return [
       for (final ext in locate<ExtensionService>().getExtensions())
@@ -435,6 +439,9 @@ class LanSyncService extends ChangeNotifier {
   }
 
   Future<void> _installRequestedByPeer(ExtensionSyncInfo info) async {
+    if (!has<ExtensionService>()) {
+      throw StateError('Extensions are still loading');
+    }
     if ((await _removedExtensionIds()).contains(info.id)) return;
     await installExtensionFromLocation(info.url);
   }
