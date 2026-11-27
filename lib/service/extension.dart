@@ -510,10 +510,13 @@ class Extension extends ChangeNotifier {
     }
     loading = true;
     notifyListeners();
-    await _proxy.setEnabled(enabled: true);
-    isenabled = true;
-    loading = false;
-    notifyListeners();
+    try {
+      await _proxy.setEnabled(enabled: true);
+      isenabled = true;
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
   }
 
   Future<rust.EventResult?> event({
@@ -1325,11 +1328,14 @@ class ExtensionService with ChangeNotifier {
   Future<void> reload() async {
     loading = true;
     notifyListeners();
-    for (final adapter in _adapters.values) {
-      await adapter.reload();
+    try {
+      for (final adapter in _adapters.values) {
+        await adapter.reload();
+      }
+    } finally {
+      loading = false;
+      notifyListeners();
     }
-    loading = false;
-    notifyListeners();
   }
 
   List<DataSource<RemoteExtension>> getRepoDataSources(
