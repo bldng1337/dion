@@ -83,53 +83,68 @@ class LibrarySettings extends StatelessWidget {
 }
 
 void showUpdateDialog(BuildContext context, Category category) {
-  final db = locate<Database>();
-  final scope = DisposeScope();
-  final controller = TextEditingController(text: category.name)
-    ..disposedBy(scope);
-  var categoryname = category.name;
-  showDialog(
+  showDialog<void>(
     context: context,
-    builder: (context) {
-      return DionDialog(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Update Category'),
-            DionTextbox(
-              controller: controller,
-              onChanged: (value) => categoryname = value,
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                DionTextbutton(
-                  type: ButtonType.ghost,
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ).paddingOnly(right: DionSpacing.sm),
-                DionTextbutton(
-                  onPressed: () async {
-                    final name = categoryname.trim();
-                    if (name.isEmpty) return;
-                    if (name != category.name) {
-                      await db.updateCategory(category.copyWith(name: name));
-                    }
-                    if (!context.mounted) {
-                      return;
-                    }
-                    Navigator.pop(context);
-                  },
-                  child: const Text('Update'),
-                ),
-              ],
-            ).paddingOnly(top: DionSpacing.md),
-          ],
-        ).paddingAll(15),
-      );
-    },
-  ).whenComplete(() => scope.dispose());
+    builder: (context) => _UpdateCategoryDialog(category: category),
+  );
+}
+
+/// Owns its text controller so it is disposed with the dialog's widgets,
+/// after the exit animation that still renders the text field.
+class _UpdateCategoryDialog extends StatefulWidget {
+  final Category category;
+  const _UpdateCategoryDialog({required this.category});
+
+  @override
+  State<_UpdateCategoryDialog> createState() => _UpdateCategoryDialogState();
+}
+
+class _UpdateCategoryDialogState extends State<_UpdateCategoryDialog>
+    with StateDisposeScopeMixin {
+  late final TextEditingController controller = TextEditingController(
+    text: widget.category.name,
+  )..disposedBy(scope);
+
+  @override
+  Widget build(BuildContext context) {
+    final category = widget.category;
+    return DionDialog(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text('Update Category'),
+          DionTextbox(controller: controller),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              DionTextbutton(
+                type: ButtonType.ghost,
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Cancel'),
+              ).paddingOnly(right: DionSpacing.sm),
+              DionTextbutton(
+                onPressed: () async {
+                  final name = controller.text.trim();
+                  if (name.isEmpty) return;
+                  if (name != category.name) {
+                    await locate<Database>().updateCategory(
+                      category.copyWith(name: name),
+                    );
+                  }
+                  if (!context.mounted) {
+                    return;
+                  }
+                  Navigator.pop(context);
+                },
+                child: const Text('Update'),
+              ),
+            ],
+          ).paddingOnly(top: DionSpacing.md),
+        ],
+      ).paddingAll(15),
+    );
+  }
 }
 
 void showAddCategoryDialog(BuildContext context, int index) {
