@@ -362,7 +362,7 @@ class _SettingsPopupState extends State<SettingsPopup>
         defaultItem: Text(
           'Choose a category',
           style: context.bodyMedium?.copyWith(
-            color: context.theme.colorScheme.onPrimary,
+            color: context.theme.colorScheme.onSurfaceVariant,
           ),
         ),
         controller: controller,
