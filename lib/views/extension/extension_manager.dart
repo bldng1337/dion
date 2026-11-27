@@ -6,6 +6,7 @@ import 'package:dionysos/routes.dart';
 import 'package:dionysos/service/extension.dart' as src;
 import 'package:dionysos/service/extension_updates.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/dispose_after_frame.dart';
 import 'package:dionysos/utils/file_utils.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/observer.dart';
@@ -373,9 +374,19 @@ class _ExtensionListState extends State<ExtensionList>
                                           Icons.system_update_alt,
                                           color: DionColors.success,
                                         ),
+                                        // Same consent as installing from
+                                        // the catalog when the update asks
+                                        // for new permissions.
                                         onPressed: () async {
-                                          await update.install();
-                                          updateService.markUpdated(ext.id);
+                                          final installed =
+                                              await installExtensionWithConsent(
+                                                context,
+                                                extension: update,
+                                                installed: ext,
+                                              );
+                                          if (installed) {
+                                            updateService.markUpdated(ext.id);
+                                          }
                                         },
                                       ),
                                     DionIconbutton(
@@ -425,9 +436,9 @@ class _RepoFailed extends _RepoResolution {
   final Object error;
   const _RepoFailed(super.url, this.error);
 
-
   @override
-  String toString() => 'RepoFailed(url: $url, error: ${error.toString().split('\n').first})';
+  String toString() =>
+      'RepoFailed(url: $url, error: ${error.toString().split('\n').first})';
 }
 
 class ExtensionCatalog extends StatefulWidget {
