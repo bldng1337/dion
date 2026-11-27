@@ -912,6 +912,8 @@ class ExtensionAdapter with ChangeNotifier {
     _extensions.remove(old);
     _extensions.add(newext);
     old?.dispose();
+    // A multi-source Mihon package installs all of its sources, but the adapter reports only the first.
+    if (name == 'mihon') await _reload();
     notifyListeners();
     storeIcon(newext);
     // An update replaced the previous icon url; collect its stored file.
@@ -933,6 +935,8 @@ class ExtensionAdapter with ChangeNotifier {
     }
     _extensions.remove(ext);
     ext.dispose();
+    // Uninstalling one source of a multi-source Mihon package removes the shared APK and with it every sibling source.
+    if (name == 'mihon') await _reload();
     notifyListeners();
     if (has<ImageStoreService>()) {
       locate<ImageStoreService>().schedulePrune();
