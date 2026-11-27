@@ -108,8 +108,12 @@ String? _paragraphToText(Paragraph p) {
   }
 }
 
-class TtsController with ChangeNotifier, DisposeScope implements Disposable {
+class TtsController with ChangeNotifier implements Disposable {
   final FlutterTts _tts = FlutterTts();
+
+  // A field rather than a DisposeScope mixin: mixing it in made
+  // super.dispose() resolve to the scope, so ChangeNotifier.dispose never ran.
+  final DisposeScope _scope = DisposeScope();
   final TtsAudioHandler _audioHandler = TtsAudioHandler();
 
   TtsState _state = TtsState.stopped;
@@ -158,7 +162,9 @@ class TtsController with ChangeNotifier, DisposeScope implements Disposable {
     await _tts.setVolume(tts.volume.value);
     await _tts.setPitch(tts.pitch.value);
 
-    addDispose(() => _tts.stop());
+    // Initialization is async; the controller may be disposed by now.
+    if (_disposed) return;
+    _scope.addDispose(() => _tts.stop());
 
     _tts.setStartHandler(() {
       _state = TtsState.playing;
@@ -208,16 +214,19 @@ class TtsController with ChangeNotifier, DisposeScope implements Disposable {
     Observer(
       () => _tts.setLanguage(tts.language.value),
       tts.language,
-    ).disposedBy(this);
+    ).disposedBy(_scope);
     Observer(
       () => _tts.setSpeechRate(tts.rate.value),
       tts.rate,
-    ).disposedBy(this);
-    Observer(() => _tts.setPitch(tts.pitch.value), tts.pitch).disposedBy(this);
+    ).disposedBy(_scope);
+    Observer(
+      () => _tts.setPitch(tts.pitch.value),
+      tts.pitch,
+    ).disposedBy(_scope);
     Observer(
       () => _tts.setVolume(tts.volume.value),
       tts.volume,
-    ).disposedBy(this);
+    ).disposedBy(_scope);
   }
 
   void _wireAudioHandler() {
@@ -502,6 +511,7 @@ class TtsController with ChangeNotifier, DisposeScope implements Disposable {
     _stopForRestart = false;
     await _tts.stop();
     await _deactivateSession();
+    await _scope.dispose();
     super.dispose();
   }
 }
