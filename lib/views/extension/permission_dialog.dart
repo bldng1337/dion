@@ -93,87 +93,92 @@ class PermissionRequestDialog extends StatelessWidget {
         children: [
           Icon(_getPermissionIcon(), size: 24),
           const SizedBox(width: DionSpacing.sm),
-          Text('Permission Request', style: context.titleLarge),
+          Flexible(
+            child: Text('Permission Request', style: context.titleLarge),
+          ),
         ],
       ),
+      // Scrolls on short screens (landscape phones, large text).
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 400),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Extension info
-            DionContainer(
-              type: ContainerType.outlined,
-              child: Row(
-                children: [
-                  DionImage(
-                    imageUrl: extensionData.icon,
-                    width: 48,
-                    height: 48,
-                  ),
-                  const SizedBox(width: DionSpacing.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _getExtensionName(),
-                          style: context.titleMedium,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        Text(
-                          'v${extensionData.version}',
-                          style: context.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ).paddingAll(DionSpacing.md),
-            ),
-            const SizedBox(height: DionSpacing.lg),
-
-            // Permission type
-            Text(
-              _getPermissionTitle(),
-              style: context.titleMedium?.copyWith(
-                color: context.theme.colorScheme.primary,
-              ),
-            ),
-            const SizedBox(height: DionSpacing.sm),
-
-            // Permission details
-            _buildPermissionDetails(context),
-
-            // Optional message from extension
-            if (message != null && message!.isNotEmpty) ...[
-              const SizedBox(height: DionSpacing.lg),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Extension info
               DionContainer(
-                type: ContainerType.filled,
-                color: context.theme.colorScheme.surfaceContainerHighest,
+                type: ContainerType.outlined,
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.info_outline,
-                      size: 18,
-                      color: context.theme.colorScheme.onSurfaceVariant,
+                    DionImage(
+                      imageUrl: extensionData.icon,
+                      width: 48,
+                      height: 48,
                     ),
-                    const SizedBox(width: DionSpacing.sm),
+                    const SizedBox(width: DionSpacing.md),
                     Expanded(
-                      child: Text(
-                        message!,
-                        style: context.bodyMedium?.copyWith(
-                          color: context.theme.colorScheme.onSurfaceVariant,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _getExtensionName(),
+                            style: context.titleMedium,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          Text(
+                            'v${extensionData.version}',
+                            style: context.bodySmall,
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ).paddingAll(DionSpacing.md),
               ),
+              const SizedBox(height: DionSpacing.lg),
+
+              // Permission type
+              Text(
+                _getPermissionTitle(),
+                style: context.titleMedium?.copyWith(
+                  color: context.theme.colorScheme.primary,
+                ),
+              ),
+              const SizedBox(height: DionSpacing.sm),
+
+              // Permission details
+              _buildPermissionDetails(context),
+
+              // Optional message from extension
+              if (message != null && message!.isNotEmpty) ...[
+                const SizedBox(height: DionSpacing.lg),
+                DionContainer(
+                  type: ContainerType.filled,
+                  color: context.theme.colorScheme.surfaceContainerHighest,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.info_outline,
+                        size: 18,
+                        color: context.theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: DionSpacing.sm),
+                      Expanded(
+                        child: Text(
+                          message!,
+                          style: context.bodyMedium?.copyWith(
+                            color: context.theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ).paddingAll(DionSpacing.md),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
       actions: [
