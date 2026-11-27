@@ -1120,7 +1120,13 @@ class ExtensionService with ChangeNotifier {
           },
           loadData: (key) async {
             try {
-              final file = extensionPath.sub('store').getFile(key);
+              final file = containedFile(extensionPath.sub('store'), key);
+              if (file == null) {
+                logger.w(
+                  'Extension ${data.id} tried to read outside its store: $key',
+                );
+                return '';
+              }
               if (!await file.exists()) {
                 return '';
               }
@@ -1135,7 +1141,13 @@ class ExtensionService with ChangeNotifier {
           },
           storeData: (String key, String value) async {
             try {
-              final file = extensionPath.sub('store').getFile(key);
+              final file = containedFile(extensionPath.sub('store'), key);
+              if (file == null) {
+                logger.w(
+                  'Extension ${data.id} tried to write outside its store: $key',
+                );
+                return;
+              }
               await file.parent.create(recursive: true);
               await file.writeAsString(value);
             } catch (e) {
