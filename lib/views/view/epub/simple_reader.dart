@@ -116,15 +116,22 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
   @override
   void initState() {
     super.initState();
+    // Registered first so the scope (which disposes LIFO) releases the
+    // controller last, after the observer listening to it.
+    scope.addDispose(() => _controller?.dispose());
     WakelockPlus.toggle(enable: true);
   }
 
   @override
   void dispose() {
     _disposed = true;
+    // Progress writes are throttled; keep the position of a quick exit.
+    final cfi = _controller?.generateEpubCfi();
+    if (cfi != null) {
+      widget.source.episode.data.progress = cfi;
+    }
     widget.source.episode.save();
     WakelockPlus.toggle(enable: false);
-    _controller?.dispose();
     super.dispose();
   }
 
