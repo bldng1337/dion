@@ -407,12 +407,6 @@ class _TtsLanguageSettingState extends State<_TtsLanguageSetting> {
   }
 
   @override
-  void dispose() {
-    _tts.stop();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: widget.setting,
