@@ -35,6 +35,7 @@ class AppLinksService {
   /// foreign link cannot push a view that crashes on a missing extra.
   static const _viewLinkPrefixes = [
     '/library',
+    '/stats',
     '/calendar',
     '/activity',
     '/browse',

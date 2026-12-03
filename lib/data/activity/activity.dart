@@ -1,4 +1,5 @@
 import 'package:dionysos/data/activity/episode.dart';
+import 'package:dionysos/data/activity/rating.dart';
 import 'package:metis/adapter/dataclass.dart';
 import 'package:metis/metis.dart';
 
@@ -50,6 +51,8 @@ class Activity with DBConstClass {
     switch (json['type']) {
       case 'episode':
         return EpisodeActivity.fromJson(json);
+      case 'rating':
+        return RatingActivity.fromJson(json);
       default:
         return Activity(
           parseTime(json['time']),

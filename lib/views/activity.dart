@@ -1,9 +1,9 @@
 import 'package:awesome_extensions/awesome_extensions.dart' hide NavigatorExt;
 import 'package:dionysos/data/activity/activity.dart';
 import 'package:dionysos/data/activity/episode.dart';
+import 'package:dionysos/data/activity/rating.dart';
 import 'package:dionysos/data/entry/entry.dart';
 import 'package:dionysos/data/entry/entry_saved.dart';
-import 'package:dionysos/routes.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/extension.dart'
     hide
@@ -21,7 +21,6 @@ import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/media_type.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/utils/time.dart';
-import 'package:dionysos/views/activity/insights/insights_section.dart';
 import 'package:dionysos/widgets/buttons/clickable.dart';
 import 'package:dionysos/widgets/container/container.dart';
 import 'package:dionysos/widgets/dynamic_grid.dart';
@@ -105,6 +104,10 @@ abstract class ActivityItem<T extends Activity> implements IRenderable {
     switch (activity) {
       case final EpisodeActivity activity:
         final item = EpisodeActivityItem(activity);
+        await item.init();
+        return item;
+      case final RatingActivity activity:
+        final item = RatingActivityItem(activity);
         await item.init();
         return item;
     }
@@ -274,6 +277,120 @@ class EpisodeActivityItem extends ActivityItem<EpisodeActivity> {
   }
 }
 
+class RatingActivityItem extends ActivityItem<RatingActivity> {
+  EntrySaved? savedentry;
+  RatingActivityItem(super.activity);
+
+  @override
+  Future<void> init() async {
+    savedentry = await locate<Database>().isSaved(activity.entry);
+  }
+
+  @override
+  Widget render(BuildContext context) {
+    final Entry entry = savedentry ?? activity.entry;
+    final scheme = context.theme.colorScheme;
+    final from = activity.from;
+    final to = activity.to;
+    final change = switch ((from, to)) {
+      (null, final double to) => 'Rated ${to.toStringAsFixed(2)}',
+      (final double from, null) => 'Cleared ${from.toStringAsFixed(2)}',
+      (final double from, final double to) =>
+        '${from.toStringAsFixed(2)} → ${to.toStringAsFixed(2)}',
+      _ => 'Rating changed',
+    };
+    final rose = from != null && to != null && to > from;
+    final fell = from != null && (to == null || to < from);
+    final progress = activity.totalEpisodes > 0
+        ? '${entry.mediaType.getEpisodeNames(1)} ${activity.episode} of '
+              '${activity.totalEpisodes}'
+        : null;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: DionSpacing.lg,
+        vertical: 5,
+      ),
+      child: Clickable(
+        onTap: () => context.push('/detail', extra: [entry]),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(DionRadius.sm),
+          child: DionContainer(
+            color: scheme.surfaceContainer,
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 48,
+                  height: 68,
+                  child: DionImage(
+                    imageUrl: entry.cover?.url,
+                    boxFit: BoxFit.cover,
+                    cacheWidth: 48,
+                    httpHeaders: entry.cover?.header,
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: DionSpacing.md,
+                      vertical: DionSpacing.sm,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          entry.title.trim(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: DionSpacing.xs),
+                        Text(
+                          [
+                            ?progress,
+                            'via ${activity.source.label}',
+                            activity.time.formatrelative(),
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.labelSmall?.copyWith(
+                            color: scheme.onSurface.withValues(alpha: 0.5),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                Icon(
+                  rose
+                      ? Icons.trending_up
+                      : fell
+                      ? Icons.trending_down
+                      : Icons.star_rounded,
+                  size: 16,
+                  color: rose
+                      ? DionColors.success
+                      : fell
+                      ? DionColors.error
+                      : DionColors.star,
+                ),
+                Text(
+                  change,
+                  style: context.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ).paddingOnly(left: DionSpacing.xs, right: DionSpacing.md),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ActivityCover extends StatelessWidget {
   final Entry entry;
 
@@ -432,12 +549,10 @@ class _ActivityViewState extends State<ActivityView>
   @override
   Widget build(BuildContext context) {
     return NavScaff(
-      destination: homedestinations,
       title: const Text('Activity'),
       child: DynamicList(
         showDataSources: false,
         controller: controller,
-        header: const InsightsSection(),
         itemBuilder: (context, item) => item.render(context),
       ),
     );

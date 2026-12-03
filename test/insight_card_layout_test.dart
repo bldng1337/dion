@@ -9,6 +9,7 @@ import 'package:dionysos/views/activity/insights/cards/days_as_covers_card.dart'
 import 'package:dionysos/views/activity/insights/cards/devices_card.dart';
 import 'package:dionysos/views/activity/insights/cards/fresh_picks_card.dart';
 import 'package:dionysos/views/activity/insights/cards/on_repeat_card.dart';
+import 'package:dionysos/views/activity/insights/cards/ratings_card.dart';
 import 'package:dionysos/views/activity/insights/cards/session_length_card.dart';
 import 'package:dionysos/views/activity/insights/cards/streak_card.dart';
 import 'package:dionysos/views/activity/insights/cards/top_tag_card.dart';
@@ -34,6 +35,9 @@ class _FakeEntry implements Entry {
 
   @override
   rust.EntryId get id => rust.EntryId(uid: title);
+
+  @override
+  String get boundExtensionId => 'test';
 
   @override
   rust.MediaType get mediaType => rust.MediaType.comic;
@@ -186,6 +190,13 @@ List<InsightSelection<dynamic>> _samples(rust.Link? cover) {
           ('Other', Duration(minutes: 40)),
         ],
         deviceCount: 5,
+      ),
+    ),
+    const InsightSelection(
+      RatingsCard(),
+      RatingsData(
+        ratings: [4.8, 4.7, 4.6, 4.15, 4, 4, 4, 3.85, 3.3, 3, 3, 2.4, 1.2],
+        tiers: [(4.8, 4.6), (4.15, 3.85), (3.3, 3), (2.4, 2.4), (1.2, 1.2)],
       ),
     ),
     const InsightSelection(
@@ -350,7 +361,7 @@ void main() {
       now: now,
       activities: activities,
       dailyTotals: dailyTotals,
-      entriesByUid: const {},
+      entriesByKey: const {},
     );
 
     for (final card in insightCards) {

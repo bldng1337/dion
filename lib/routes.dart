@@ -37,6 +37,9 @@ import 'package:dionysos/views/settings/tasks.dart';
 import 'package:dionysos/views/settings/update_settings.dart';
 import 'package:dionysos/views/settings/videoplayer.dart';
 import 'package:dionysos/views/settings/widget_playground.dart';
+import 'package:dionysos/views/stats/rating_beam.dart';
+import 'package:dionysos/views/stats/stats.dart';
+import 'package:dionysos/views/stats/tier_list.dart';
 import 'package:dionysos/views/view/view.dart';
 import 'package:dionysos/widgets/errordisplay.dart';
 import 'package:dionysos/widgets/scaffold.dart';
@@ -46,8 +49,7 @@ import 'package:go_router/go_router.dart';
 
 final homedestinations = [
   Destination(ico: Icons.bookmark, name: 'Library', path: '/library'),
-  Destination(ico: Icons.calendar_month, name: 'Calendar', path: '/calendar'),
-  Destination(ico: Icons.update, name: 'Activity', path: '/activity'),
+  Destination(ico: Icons.insights, name: 'Stats', path: '/stats'),
   Destination(
     ico: Icons.search,
     name: 'Browse',
@@ -88,23 +90,51 @@ GoRouter getRoutes({String initialLocation = '/'}) => GoRouter(
           getTransition(context, state, const Browse(), title: 'Browse'),
     ),
     GoRoute(
-      path: '/activity',
-      pageBuilder: (context, state) => getTransition(
-        context,
-        state,
-        const ActivityView(),
-        title: 'Activity',
-      ),
+      path: '/stats',
+      pageBuilder: (context, state) =>
+          getTransition(context, state, const StatsView(), title: 'Stats'),
+      routes: [
+        GoRoute(
+          path: '/activity',
+          pageBuilder: (context, state) => getTransition(
+            context,
+            state,
+            const ActivityView(),
+            title: 'Activity',
+          ),
+        ),
+        GoRoute(
+          path: '/calendar',
+          pageBuilder: (context, state) => getTransition(
+            context,
+            state,
+            const ReleaseCalendarView(),
+            title: 'Calendar',
+          ),
+        ),
+        GoRoute(
+          path: '/beam',
+          pageBuilder: (context, state) => getTransition(
+            context,
+            state,
+            const RatingBeamView(),
+            title: 'Rating beam',
+          ),
+        ),
+        GoRoute(
+          path: '/tiers',
+          pageBuilder: (context, state) => getTransition(
+            context,
+            state,
+            const TierListView(),
+            title: 'Tier list',
+          ),
+        ),
+      ],
     ),
-    GoRoute(
-      path: '/calendar',
-      pageBuilder: (context, state) => getTransition(
-        context,
-        state,
-        const ReleaseCalendarView(),
-        title: 'Calendar',
-      ),
-    ),
+    // Former top-level destinations, kept for deep links.
+    GoRoute(path: '/activity', redirect: (_, _) => '/stats/activity'),
+    GoRoute(path: '/calendar', redirect: (_, _) => '/stats/calendar'),
     GoRoute(
       path: '/manage',
       pageBuilder: (context, state) => getTransition(

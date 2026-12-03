@@ -72,12 +72,15 @@ class SettingNav extends StatelessWidget {
   }
 }
 
-/// A section header for settings categories.
-class _SettingsSection extends StatelessWidget {
+class SettingsSection extends StatelessWidget {
   final String title;
   final List<SettingNav> items;
 
-  const _SettingsSection({required this.title, required this.items});
+  const SettingsSection({
+    super.key,
+    required this.title,
+    required this.items,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -154,7 +157,7 @@ class Settings extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.only(bottom: DionSpacing.xxxl),
         children: const [
-          _SettingsSection(
+          SettingsSection(
             title: 'App',
             items: [
               SettingNav(
@@ -171,7 +174,7 @@ class Settings extends StatelessWidget {
               ),
             ],
           ),
-          _SettingsSection(
+          SettingsSection(
             title: 'Readers',
             items: [
               SettingNav(
@@ -200,7 +203,7 @@ class Settings extends StatelessWidget {
               ),
             ],
           ),
-          _SettingsSection(
+          SettingsSection(
             title: 'Data',
             items: [
               SettingNav(
@@ -223,7 +226,7 @@ class Settings extends StatelessWidget {
               ),
             ],
           ),
-          _SettingsSection(
+          SettingsSection(
             title: 'Library',
             items: [
               SettingNav(
@@ -246,7 +249,7 @@ class Settings extends StatelessWidget {
               ),
             ],
           ),
-          _SettingsSection(
+          SettingsSection(
             title: 'Advanced',
             items: [
               SettingNav(

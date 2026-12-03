@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:awesome_extensions/awesome_extensions.dart' hide NavigatorExt;
+import 'package:dionysos/data/activity/rating.dart';
 import 'package:dionysos/data/entry/entry.dart';
 import 'package:dionysos/data/entry/entry_detailed.dart';
 import 'package:dionysos/data/entry/entry_saved.dart';
+import 'package:dionysos/data/rating.dart';
 import 'package:dionysos/data/settings/appsettings.dart';
 import 'package:dionysos/data/source.dart';
 import 'package:dionysos/service/database.dart';
@@ -12,6 +14,7 @@ import 'package:dionysos/service/downloads.dart';
 import 'package:dionysos/service/extension.dart'
     show CustomUI, Extension, ExtensionService, RemoteExtension, ToastKind;
 import 'package:dionysos/service/extension_updates.dart';
+import 'package:dionysos/service/rating.dart';
 import 'package:dionysos/utils/color.dart';
 import 'package:dionysos/utils/custom_ui.dart';
 import 'package:dionysos/utils/design_tokens.dart';
@@ -895,38 +898,60 @@ class _UserRatingSection extends StatefulWidget {
 }
 
 class _UserRatingSectionState extends State<_UserRatingSection> {
-  int? _value;
-
-  @override
-  void initState() {
-    super.initState();
-    _value = widget.entry.userRating?.round();
-  }
+  double? _preview;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Text(
-          'YOUR RATING',
-          style: context.labelMedium?.copyWith(
-            fontWeight: FontWeight.w500,
-            letterSpacing: 1.0,
-            color: context.theme.colorScheme.onSurface.withValues(alpha: 0.8),
-          ),
-        ).paddingOnly(right: DionSpacing.md),
-        StarRatingInput(
-          value: _value,
-          size: 20,
-          onChanged: (value) {
-            setState(() {
-              _value = value;
-            });
-            widget.entry.userRating = value?.toDouble();
-            unawaited(widget.entry.save());
-          },
-        ),
-      ],
+    final muted = context.theme.colorScheme.onSurface.withValues(alpha: 0.8);
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        locate<Database>().getListenable(DBEvent.entryUpdated),
+        settings.library.rating.step,
+      ]),
+      builder: (context, _) {
+        final shown = _preview ?? widget.entry.userRating;
+        return Row(
+          children: [
+            Text(
+              'YOUR RATING',
+              style: context.labelMedium?.copyWith(
+                fontWeight: FontWeight.w500,
+                letterSpacing: 1.0,
+                color: muted,
+              ),
+            ).paddingOnly(right: DionSpacing.md),
+            StarRatingInput(
+              value: widget.entry.userRating,
+              size: 20,
+              step: settings.library.rating.step.value,
+              onChanged: (value) => setState(() => _preview = value),
+              onChangeEnd: (value) {
+                setState(() => _preview = null);
+                unawaited(
+                  locate<RatingService>().setRating(
+                    widget.entry,
+                    value,
+                    RatingSource.stars,
+                  ),
+                );
+              },
+            ),
+            if (shown != null)
+              Text(
+                shown.toStringAsFixed(
+                  settings.library.rating.step.value == RatingStep.free
+                      ? 2
+                      : 1,
+                ),
+                style: context.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                  color: muted,
+                ),
+              ).paddingOnly(left: DionSpacing.sm),
+          ],
+        );
+      },
     ).paddingOnly(bottom: 20);
   }
 }

@@ -1,5 +1,6 @@
 import 'package:dionysos/data/activity/episode.dart';
 import 'package:dionysos/data/entry/entry.dart';
+import 'package:dionysos/data/settings/appsettings.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/utils/media_type.dart';
 import 'package:dionysos/utils/service.dart';
@@ -27,25 +28,29 @@ class InsightContext {
   /// activity payload snapshot otherwise.
   final Map<String, Entry> entriesByKey;
 
+  final List<double> ratings;
+
+  final double ratingTierGap;
+
   const InsightContext({
     required this.now,
     required this.activities,
     required this.dailyTotals,
     required this.entriesByKey,
+    this.ratings = const [],
+    this.ratingTierGap = 0.35,
   });
 
   static Future<InsightContext> load() async {
     final db = locate<Database>();
     final now = DateTime.now();
-    // The 180-day window scan and the daily aggregate are independent; the
-    // entry resolution below needs the activities, so only the first two
-    // run concurrently.
-    final (rawActivities, dailyTotals) = await (
+    final (rawActivities, dailyTotals, ratings) = await (
       db.getActivitiesBetween(
         now.subtract(insightActivityWindow),
         now.add(const Duration(days: 1)),
       ),
       db.getDailyActivityDurations(),
+      db.getUserRatings(),
     ).wait;
     final activities = rawActivities.whereType<EpisodeActivity>().toList()
       ..removeWhere((a) => a.duration <= Duration.zero)
@@ -56,6 +61,8 @@ class InsightContext {
       activities: activities,
       dailyTotals: dailyTotals,
       entriesByKey: entries,
+      ratings: ratings,
+      ratingTierGap: settings.library.rating.tierGap.value,
     );
   }
 

@@ -2,7 +2,6 @@ import 'package:awesome_extensions/awesome_extensions.dart' hide NavigatorExt;
 import 'package:dionysos/data/activity/activity.dart';
 import 'package:dionysos/data/activity/episode.dart';
 import 'package:dionysos/data/entry/entry.dart';
-import 'package:dionysos/routes.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/extension.dart' show EntryId;
 import 'package:dionysos/utils/design_tokens.dart';
@@ -111,7 +110,6 @@ class _ReleaseCalendarViewState extends State<ReleaseCalendarView>
   @override
   Widget build(BuildContext context) {
     return NavScaff(
-      destination: homedestinations,
       title: const Text('Calendar'),
       child: FutureBuilder<_MonthData>(
         future: _future,

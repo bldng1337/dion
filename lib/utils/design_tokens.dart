@@ -123,6 +123,20 @@ class DionColors {
   static const Color warning = Color(0xFFFF9800);
   static const Color error = Color(0xFFE53935);
   static const Color info = Color(0xFF2196F3);
+
+  static const Color star = Color(0xFFE5A500);
+
+  static const List<Color> tiers = [
+    Color(0xFFD9534F),
+    Color(0xFFE8883A),
+    Color(0xFFD6B13A),
+    Color(0xFF6BA368),
+    Color(0xFF4A90C2),
+    Color(0xFF8E6BC2),
+    Color(0xFFC26B9B),
+  ];
+
+  static Color tier(int index) => tiers[index % tiers.length];
 }
 
 class DionTypography {

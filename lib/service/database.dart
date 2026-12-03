@@ -632,6 +632,11 @@ DEFINE INDEX IF NOT EXISTS activity_entry_uid_idx ON TABLE activity FIELDS entry
     );
   }
 
+  Future<void> removeActivity(Activity activity) async {
+    await adapter.delete(activity);
+    notifyListeners([DBEvent.activityUpdated]);
+  }
+
   Future<void> clearActivities() async {
     await db.query('DELETE activity');
     notifyListeners([DBEvent.activityUpdated]);
@@ -846,6 +851,18 @@ ORDER BY total DESC
       byKey.putIfAbsent(activity.entry.key, () => activity.entry);
     }
     return byKey;
+  }
+
+  Future<List<double>> getUserRatings() async {
+    final [res] = await db.query(
+      'SELECT VALUE userRating FROM type::table(\$entry)',
+      vars: {'entry': entryTable.tb},
+    );
+    if (res is! List) return const [];
+    return [
+      for (final rating in res)
+        if (rating is num) rating.toDouble(),
+    ];
   }
 
   Future<EntrySaved?> getSavedById(EntryId id, String extensionId) async {

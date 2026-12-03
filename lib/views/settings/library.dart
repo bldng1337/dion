@@ -13,7 +13,9 @@ import 'package:dionysos/widgets/dialog.dart';
 import 'package:dionysos/widgets/dion_textbox.dart';
 import 'package:dionysos/widgets/progress.dart';
 import 'package:dionysos/widgets/scaffold.dart';
+import 'package:dionysos/widgets/settings/setting_dropdown.dart';
 import 'package:dionysos/widgets/settings/setting_numberbox.dart';
+import 'package:dionysos/widgets/settings/setting_slider.dart';
 import 'package:dionysos/widgets/settings/setting_title.dart';
 import 'package:dionysos/widgets/settings/setting_toggle.dart';
 import 'package:flutter/material.dart'
@@ -52,6 +54,27 @@ class LibrarySettings extends StatelessWidget {
                 title: 'Show None Tab',
                 description: 'Display tab for uncategorized entries',
                 setting: settings.library.showNoneTab,
+              ),
+            ],
+          ),
+          SettingTitle(
+            title: 'Ratings',
+            subtitle: 'How you rate entries and group them into tiers',
+            children: [
+              SettingDropdown(
+                title: 'Rating Step',
+                description: 'Precision of the star rating on an entry',
+                setting: settings.library.rating.step,
+              ),
+              SettingSlider<double>(
+                title: 'Tier Gap',
+                description:
+                    'A gap of at least this size between two ratings starts '
+                    'a new tier on the rating beam and the tier list',
+                setting: settings.library.rating.tierGap,
+                min: 0.1,
+                max: 1,
+                step: 0.05,
               ),
             ],
           ),

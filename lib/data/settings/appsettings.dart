@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:dionysos/data/font.dart';
 import 'package:dionysos/data/library/library_query.dart';
+import 'package:dionysos/data/rating.dart';
 import 'package:dionysos/data/search_profile.dart';
 import 'package:dionysos/data/settings/binding.dart';
 import 'package:dionysos/data/settings/settings.dart';
@@ -383,6 +384,24 @@ final settings = (
       notify: Setting(
         true,
         const PreferenceBoolMetaData('library.autorefresh.notify'),
+      )..addCollection(preferenceCollection),
+    ),
+    rating: (
+      step: Setting(
+        RatingStep.tenth,
+        const PreferenceEnumMetaData(
+          'library.rating.step',
+          RatingStep.values,
+          labels: {
+            RatingStep.half: 'Half stars',
+            RatingStep.tenth: 'Tenths',
+            RatingStep.free: 'Free',
+          },
+        ),
+      )..addCollection(preferenceCollection),
+      tierGap: Setting(
+        0.35,
+        const PreferenceDoubleMetaData('library.rating.tiergap'),
       )..addCollection(preferenceCollection),
     ),
   ),

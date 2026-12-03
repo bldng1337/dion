@@ -14,6 +14,7 @@ import 'package:dionysos/service/network.dart';
 import 'package:dionysos/service/notification.dart';
 import 'package:dionysos/service/periodic_service.dart';
 import 'package:dionysos/service/player.dart';
+import 'package:dionysos/service/rating.dart';
 import 'package:dionysos/service/task.dart';
 import 'package:dionysos/utils/restart.dart';
 import 'package:dionysos/utils/service.dart';
@@ -149,6 +150,12 @@ class LoadingView extends StatelessWidget {
           'BackupService',
           () async {
             await BackupService.ensureInitialized();
+          },
+        ),
+        (
+          'RatingService',
+          () async {
+            await RatingService.ensureInitialized();
           },
         ),
       ],
