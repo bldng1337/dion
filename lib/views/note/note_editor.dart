@@ -355,9 +355,14 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   @override
   Widget build(BuildContext context) {
     final episodeIndex = widget.episodeIndex;
-    final chapterName = episodeIndex == null
-        ? null
-        : widget.entry.episodes[episodeIndex].name;
+    // The episode list can shrink on a refresh while the note is open.
+    final episodes = widget.entry.episodes;
+    final chapterName =
+        episodeIndex != null &&
+            episodeIndex >= 0 &&
+            episodeIndex < episodes.length
+        ? episodes[episodeIndex].name
+        : null;
     return NavScaff(
       title: Column(
         mainAxisSize: MainAxisSize.min,
