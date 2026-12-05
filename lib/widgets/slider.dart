@@ -73,7 +73,11 @@ class DionSlider<T extends num> extends StatelessWidget {
 
   int? get divisions {
     final step = this.step;
-    if (step != null) return ((max - min).abs() / step).round();
+    // Extension settings can declare a step of 0, or one wider than the range.
+    if (step != null && step > 0) {
+      final divisions = ((max - min).abs() / step).round();
+      return divisions > 0 ? divisions : null;
+    }
     if (value is int) return (max - min).abs().toInt();
     return null;
   }
