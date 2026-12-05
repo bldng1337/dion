@@ -15,6 +15,7 @@ import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/dispose_after_frame.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/observer.dart';
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/utils/time.dart';
 import 'package:dionysos/widgets/buttons/clickable.dart';
@@ -37,7 +38,6 @@ import 'package:flutter/material.dart'
 import 'package:flutter/widgets.dart' hide Page;
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:rdion_runtime/rdion_runtime.dart' as rust;
-import 'package:url_launcher/url_launcher.dart';
 
 class CustomUIElement {
   final String path;
@@ -149,7 +149,7 @@ class CustomUIWidget extends StatelessWidget {
           color: Colors.blue,
           decoration: TextDecoration.underline,
         ),
-      ).onTap(() => launchUrl(Uri.parse(link.link))),
+      ).onTap(() => openExternalUrl(link.link)),
       final CustomUI_Timestamp timestamp => switch (timestamp.display) {
         TimestampType.relative => Text(timestamp.timestamp.formatrelative()),
         TimestampType.absolute => Text(timestamp.timestamp.toString()),

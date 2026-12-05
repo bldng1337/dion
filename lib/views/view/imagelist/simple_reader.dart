@@ -21,6 +21,7 @@ import 'package:dionysos/service/network.dart';
 import 'package:dionysos/service/player.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/observer.dart';
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/note/note_editor.dart';
@@ -42,7 +43,6 @@ import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 final psettings = settings.readerSettings.imagelistreader;
@@ -475,9 +475,8 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
                     DionIconbutton(
                       tooltip: 'Open in Browser',
                       icon: const Icon(Icons.open_in_browser),
-                      onPressed: () => launchUrl(
-                        Uri.parse(widget.source.episode.episode.url),
-                      ),
+                      onPressed: () =>
+                          openExternalUrl(widget.source.episode.episode.url),
                     ),
                     DionIconbutton(
                       tooltip: 'Settings',

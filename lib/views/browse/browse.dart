@@ -16,6 +16,7 @@ import 'package:dionysos/service/extension.dart'
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/dispose_after_frame.dart';
 import 'package:dionysos/utils/observer.dart';
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/dialog/edit_categories.dart';
@@ -31,7 +32,6 @@ import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class Browse extends StatefulWidget {
   const Browse({super.key});
@@ -175,7 +175,7 @@ class _EntryDisplayState extends State<EntryDisplay>
         ContextMenuItem(
           label: 'Open in Browser',
           onTap: () async {
-            await launchUrl(Uri.parse(item.url));
+            await openExternalUrl(item.url);
           },
         ),
         if (item is! EntrySaved)

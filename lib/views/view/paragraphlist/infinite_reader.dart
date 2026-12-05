@@ -13,6 +13,7 @@ import 'package:dionysos/service/extension.dart'
         StackFit,
         TextStyle,
         WrapAlignment;
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/views/note/note_editor.dart';
 import 'package:dionysos/views/view/paragraphlist/reader.dart';
 import 'package:dionysos/views/view/session.dart';
@@ -25,7 +26,6 @@ import 'package:dionysos/widgets/text_scroll.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 class InfiniteParagraphListReader extends StatefulWidget {
@@ -131,8 +131,7 @@ class _InfiniteParagraphListReaderState
         DionIconbutton(
           tooltip: 'Open in Browser',
           icon: const Icon(Icons.open_in_browser),
-          onPressed: () =>
-              launchUrl(Uri.parse(widget.supplier.episode.episode.url)),
+          onPressed: () => openExternalUrl(widget.supplier.episode.episode.url),
         ),
         DionIconbutton(
           tooltip: 'Settings',

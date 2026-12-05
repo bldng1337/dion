@@ -20,6 +20,7 @@ import 'package:dionysos/utils/async.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/observer.dart';
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/views/note/note_editor.dart';
 import 'package:dionysos/views/view/session.dart';
 import 'package:dionysos/views/view/source_file.dart';
@@ -33,7 +34,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pdfrx/pdfrx.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 class SimplePdfReader extends StatefulWidget {
@@ -208,9 +208,8 @@ class _SimplePdfReaderState extends State<SimplePdfReader>
                     DionIconbutton(
                       tooltip: 'Open in Browser',
                       icon: const Icon(Icons.open_in_browser),
-                      onPressed: () => launchUrl(
-                        Uri.parse(widget.source.episode.episode.url),
-                      ),
+                      onPressed: () =>
+                          openExternalUrl(widget.source.episode.episode.url),
                     ),
                   ],
                 ),

@@ -23,6 +23,7 @@ import 'package:dionysos/utils/cancel_token.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/media_type.dart';
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/detail/entryinfo.dart';
@@ -42,7 +43,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class Detail extends StatefulWidget {
   const Detail({super.key});
@@ -148,8 +148,8 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
           label: 'Open in Browser',
           icon: Icons.open_in_browser,
           onTap: () async {
-            await launchUrl(
-              Uri.parse((entry! as EntryDetailed).episodes[targets.single].url),
+            await openExternalUrl(
+              (entry! as EntryDetailed).episodes[targets.single].url,
             );
           },
         ),
@@ -429,7 +429,7 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
           tooltip: 'Open in Browser',
           onPressed: () {
             try {
-              launchUrl(Uri.parse(entry!.url));
+              openExternalUrl(entry!.url);
             } catch (e) {
               error = e;
               if (mounted) {

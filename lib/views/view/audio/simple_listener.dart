@@ -22,6 +22,7 @@ import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/media_type.dart';
 import 'package:dionysos/utils/observer.dart';
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/note/note_editor.dart';
 import 'package:dionysos/views/view/chapters/chapter_controller.dart';
@@ -43,7 +44,6 @@ import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
 import 'package:inline_result/inline_result.dart';
 import 'package:media_kit/media_kit.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class SimpleAudioListener extends StatefulWidget {
   final SourceSupplier source;
@@ -468,8 +468,7 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
         DionIconbutton(
           tooltip: 'Open in Browser',
           icon: const Icon(Icons.open_in_browser),
-          onPressed: () =>
-              launchUrl(Uri.parse(widget.source.episode.episode.url)),
+          onPressed: () => openExternalUrl(widget.source.episode.episode.url),
         ),
         DionIconbutton(
           tooltip: 'Settings',

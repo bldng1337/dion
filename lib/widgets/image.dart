@@ -10,6 +10,7 @@ import 'package:dionysos/service/image_store.dart';
 import 'package:dionysos/service/network.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/file_utils.dart';
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/utils/share.dart';
@@ -22,7 +23,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 bool isSvgSource(String url) {
   final path = url.split('?').first.split('#').first;
@@ -321,8 +321,8 @@ class _DionImageState extends State<DionImage> with StateDisposeScopeMixin {
                           DionIconbutton(
                             tooltip: 'Open in Browser',
                             onPressed: () async {
-                              await launchUrl(
-                                Uri.parse(resolveProxyUrl(widget.imageUrl!)),
+                              await openExternalUrl(
+                                resolveProxyUrl(widget.imageUrl!),
                               );
                             },
                             icon: const Icon(Icons.open_in_browser),

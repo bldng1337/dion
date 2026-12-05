@@ -16,6 +16,7 @@ import 'package:dionysos/service/extension.dart'
         WrapAlignment;
 import 'package:dionysos/service/network.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
@@ -278,8 +279,8 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
           'response_type': authData.tokenUrl != null ? 'code' : 'token',
         },
       );
-      final success = await launchUrl(
-        authUriWithCallback,
+      final success = await openExternalUrl(
+        authUriWithCallback.toString(),
         mode: LaunchMode.externalApplication,
       );
 

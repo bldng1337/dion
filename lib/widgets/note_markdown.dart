@@ -1,5 +1,7 @@
+import 'dart:async';
+
 import 'package:dionysos/utils/design_tokens.dart';
-import 'package:dionysos/utils/log.dart';
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/spoiler_markdown.dart';
 import 'package:dionysos/utils/wiki_markdown.dart';
 import 'package:flutter/gestures.dart';
@@ -7,7 +9,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
 import 'package:markdown/markdown.dart' as md;
-import 'package:url_launcher/url_launcher.dart';
 
 class NoteMarkdown extends StatefulWidget {
   final String data;
@@ -71,13 +72,7 @@ class _NoteMarkdownState extends State<NoteMarkdown>
           widget.onWikiLink?.call(target);
           return;
         }
-        if (href != null) {
-          try {
-            launchUrl(Uri.parse(href));
-          } catch (e) {
-            logger.w('Failed to open note link $href', error: e);
-          }
-        }
+        if (href != null) unawaited(openExternalUrl(href));
       },
     );
   }

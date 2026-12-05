@@ -23,6 +23,7 @@ import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/file_utils.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/observer.dart';
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/note/note_editor.dart';
 import 'package:dionysos/views/view/chapters/chapter_controller.dart';
@@ -43,7 +44,6 @@ import 'package:go_router/go_router.dart';
 import 'package:inline_result/inline_result.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 class SimpleVideoPlayer extends StatefulWidget {
   final SourceSupplier source;
@@ -437,7 +437,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
         Icons.open_in_browser,
         color: isFullscreen ? Colors.white : null,
       ),
-      onPressed: () => launchUrl(Uri.parse(widget.source.episode.episode.url)),
+      onPressed: () => openExternalUrl(widget.source.episode.episode.url),
     ),
     DionIconbutton(
       tooltip: 'Settings',

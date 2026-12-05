@@ -22,6 +22,7 @@ import 'package:dionysos/utils/file_utils.dart';
 import 'package:dionysos/utils/json_patch.dart';
 import 'package:dionysos/utils/keyed_mutex.dart';
 import 'package:dionysos/utils/log.dart';
+import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/utils/toast.dart';
 import 'package:dionysos/utils/version.dart';
@@ -47,7 +48,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pub_semver/pub_semver.dart';
 import 'package:rdion_runtime/rdion_runtime.dart' as rust;
-import 'package:url_launcher/url_launcher.dart';
 
 export 'package:rdion_runtime/rdion_runtime.dart'
     hide Account, Entry, EntryDetailed, Row, RustLib, Setting, resolveProxyUrl;
@@ -270,7 +270,7 @@ class Extension extends ChangeNotifier {
     switch (action) {
       case final rust.Action_OpenBrowser browse:
         logger.i('Opening browser for extension ${data.id}');
-        await launchUrl(Uri.parse(browse.url));
+        await openExternalUrl(browse.url);
       case final rust.Action_Popup popup:
         final navContext = _navigatorContextOrNull();
         if (navContext == null) return;
