@@ -136,14 +136,19 @@ class DownloadTask extends Task {
     final cover = episode.cover;
     if (cover != null) {
       status = 'Fetching Thumbnail';
-      await InternetFile.streamToFile(
-        cover.url,
-        InternetFile.fromURI(cover.url, dir, filename: 'cover'),
-        headers: cover.header,
-        onReceiveProgress: (current) => progress = current,
-        rhttpToken: rhttpToken,
-        resolveEnding: true,
-      );
+      try {
+        await InternetFile.streamToFile(
+          cover.url,
+          InternetFile.fromURI(cover.url, dir, filename: 'cover'),
+          headers: cover.header,
+          onReceiveProgress: (current) => progress = current,
+          rhttpToken: rhttpToken,
+          resolveEnding: true,
+        );
+      } catch (e, stack) {
+        if (rhttpToken.isCancelled) rethrow;
+        logger.w('Failed to download thumbnail', error: e, stackTrace: stack);
+      }
       progress = null;
     }
   }
@@ -341,16 +346,22 @@ class DownloadTask extends Task {
         if (images.isNotEmpty) {
           status = 'Downloading Images';
           for (final (index, image) in images.indexed) {
-            final file = await InternetFile.streamToFile(
-              image.url,
-              InternetFile.fromURI(image.url, dir, filename: 'image$index'),
-              headers: image.header,
-              onReceiveProgress: (current) =>
-                  progress = (index + current) / images.length,
-              rhttpToken: rhttpToken,
-              resolveEnding: true,
-            );
-            localImages[image.url] = Link(url: file.fileURL);
+            try {
+              final file = await InternetFile.streamToFile(
+                image.url,
+                InternetFile.fromURI(image.url, dir, filename: 'image$index'),
+                headers: image.header,
+                onReceiveProgress: (current) =>
+                    progress = (index + current) / images.length,
+                rhttpToken: rhttpToken,
+                resolveEnding: true,
+              );
+              localImages[image.url] = Link(url: file.fileURL);
+            } catch (e, stack) {
+              // The paragraph keeps the remote link instead.
+              if (rhttpToken.isCancelled) rethrow;
+              logger.w('Failed to download image', error: e, stackTrace: stack);
+            }
           }
           progress = null;
         }
