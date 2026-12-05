@@ -669,6 +669,28 @@ class Extension extends ChangeNotifier {
     rust.ProxyExtension proxy,
     Database db,
   ) async {
+    try {
+      return await _fromProxy(proxy, db);
+    } catch (_) {
+      // Nothing owns the proxy yet, so it has to be shut down here or its
+      // runtime keeps running.
+      try {
+        await proxy.setEnabled(enabled: false);
+      } catch (e) {
+        logger.w(
+          'Failed to disable an extension that failed to load',
+          error: e,
+        );
+      }
+      proxy.dispose();
+      rethrow;
+    }
+  }
+
+  static Future<Extension> _fromProxy(
+    rust.ProxyExtension proxy,
+    Database db,
+  ) async {
     final extdata = await proxy.getExtensionData();
     // Settings init
     final Map<
