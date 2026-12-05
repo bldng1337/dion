@@ -675,10 +675,13 @@ class EntrySaved
       'userRating': userRating,
       'note': note,
       'savedSettings': savedSettings.toJson(),
-      'lastRefreshed': lastRefreshed?.toIso8601String(),
-      'predictedNextRelease': predictedNextRelease?.toIso8601String(),
+      // Stored with their zone: naive local times shift when the device's
+      // time zone changes or the entry syncs to a device in another one.
+      // Older rows without a zone still parse as local.
+      'lastRefreshed': lastRefreshed?.toUtc().toIso8601String(),
+      'predictedNextRelease': predictedNextRelease?.toUtc().toIso8601String(),
       'releaseInterval': releaseInterval?.inMilliseconds,
-      'nextReleaseOverride': nextReleaseOverride?.toIso8601String(),
+      'nextReleaseOverride': nextReleaseOverride?.toUtc().toIso8601String(),
       'overrides': overrides.toJson(),
       'extensionSettings': extensionSettings.map((key, value) {
         return MapEntry(key, value.toJson());
