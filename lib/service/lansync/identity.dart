@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:basic_utils/basic_utils.dart';
 import 'package:dionysos/service/lansync/protocol.dart';
@@ -65,15 +66,10 @@ class DeviceIdentity {
 
     // First run, or a stored identity that is incomplete or unreadable:
     // generate a fresh self-signed one. Paired devices have to pair again.
-    final pair = CryptoUtils.generateRSAKeyPair();
-    final priv = pair.privateKey as RSAPrivateKey;
-    final pub = pair.publicKey as RSAPublicKey;
     final id = const Uuid().v4();
     name ??= _defaultName();
-    final csr = X509Utils.generateRsaCsrPem({'CN': id}, priv, pub);
-    // 10 years — identity is long-lived; pairing can be revoked anytime.
-    final certPem = X509Utils.generateSelfSignedCertificate(priv, csr, 3650);
-    final privPem = CryptoUtils.encodeRSAPrivateKeyToPem(priv);
+    // Key generation takes long enough to stall frames on the UI isolate.
+    final (certPem, privPem) = await Isolate.run(() => _generateKeys(id));
 
     // The certificate marks an identity as present, so it is written last.
     await s.write(key: _kIdKey, value: id);
@@ -98,7 +94,9 @@ class DeviceIdentity {
       final cert = await s.read(key: _kCertKey);
       final priv = await s.read(key: _kPrivKeyKey);
       if (cert == null || priv == null) return null;
-      CryptoUtils.rsaPrivateKeyFromPem(priv);
+      await Isolate.run(() {
+        CryptoUtils.rsaPrivateKeyFromPem(priv);
+      });
       final id = await s.read(key: _kIdKey) ?? const Uuid().v4();
       final name =
           await s.read(key: _kNameKey) ?? defaultName ?? _defaultName();
@@ -126,6 +124,16 @@ class DeviceIdentity {
     final s = storage ?? const FlutterSecureStorage();
     await s.write(key: _kNameKey, value: name);
   }
+}
+
+(String certPem, String privPem) _generateKeys(String id) {
+  final pair = CryptoUtils.generateRSAKeyPair();
+  final priv = pair.privateKey as RSAPrivateKey;
+  final pub = pair.publicKey as RSAPublicKey;
+  final csr = X509Utils.generateRsaCsrPem({'CN': id}, priv, pub);
+  // 10 years — identity is long-lived; pairing can be revoked anytime.
+  final certPem = X509Utils.generateSelfSignedCertificate(priv, csr, 3650);
+  return (certPem, CryptoUtils.encodeRSAPrivateKeyToPem(priv));
 }
 
 String fingerprintOf(String certPem) {
