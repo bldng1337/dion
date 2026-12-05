@@ -393,30 +393,45 @@ class Extension extends ChangeNotifier {
               ? await _proxy.detail(
                   entryid: saved.original.id,
                   settings: saved.extensionSettings,
-                  // token: token,
+                  token: token,
                 )
               : await _proxy.refresh(
                   entry: saved.original,
                   settings: saved.extensionSettings,
-                  // token: token,
+                  token: token,
                 );
+          // Other holders share this instance; a failed fold must not leave
+          // it with a fresh original under the old mapped entry.
+          final (previousOriginal, previousGeneration, previousSettings) = (
+            saved.original,
+            saved.generation,
+            saved.extensionSettings,
+          );
           saved.original = refreshRes.entry;
           saved.generation++;
           saved.extensionSettings = refreshRes.settings;
-          await remapEntry(saved, token: token);
+          try {
+            await remapEntry(saved, token: token);
+          } catch (_) {
+            saved
+              ..original = previousOriginal
+              ..generation = previousGeneration
+              ..extensionSettings = previousSettings;
+            rethrow;
+          }
         });
         return saved;
       case final EntryDetailed detail:
         final res = await _proxy.detail(
           entryid: detail.id,
-          // token: token,
+          token: token,
           settings: detail.extensionSettings,
         );
         return EntryDetailedImpl(res.entry, id, res.settings);
       default:
         final res = await _proxy.detail(
           entryid: e.id,
-          // token: token,
+          token: token,
           settings: {},
         );
         return EntryDetailedImpl(res.entry, id, res.settings);
