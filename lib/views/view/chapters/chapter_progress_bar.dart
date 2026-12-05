@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:audio_video_progress_bar/audio_video_progress_bar.dart';
 import 'package:dionysos/views/view/chapters/chapter_controller.dart';
+import 'package:dionysos/views/view/chapters/chapter_track.dart';
 import 'package:flutter/material.dart';
 
 class ChapterProgressBar extends StatelessWidget {
@@ -20,35 +21,55 @@ class ChapterProgressBar extends StatelessWidget {
     required this.onSeek,
   });
 
+  static const double _barHeight = 5;
+  static const double _thumbRadius = 10;
+
   @override
   Widget build(BuildContext context) {
-    // Theme-aware so the ticks stay visible on the light track in light mode.
-    final tickColor = Theme.of(context).colorScheme.onSurface
-        .withValues(alpha: 0.9);
+    final primary = Theme.of(context).colorScheme.primary;
     return ListenableBuilder(
       listenable: controller,
       builder: (context, _) {
+        final segmented = controller.hasChapters && total > Duration.zero;
+        final bar = ProgressBar(
+          progress: progress,
+          total: total,
+          buffered: buffered,
+          onSeek: onSeek,
+          baseBarColor: segmented ? Colors.transparent : null,
+          bufferedBarColor: segmented ? Colors.transparent : null,
+          progressBarColor: segmented ? Colors.transparent : null,
+        );
+        if (!segmented) return bar;
+        final current = controller.currentChapter;
         return Stack(
-          clipBehavior: Clip.none,
           children: [
-            ProgressBar(
-              progress: progress,
-              total: total,
-              buffered: buffered,
-              onSeek: onSeek,
-            ),
-            if (controller.hasChapters && total > Duration.zero)
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: _ChapterTickPainter(
-                      chapters: controller.chapters,
-                      total: total,
-                      tickColor: tickColor,
-                    ),
+            Positioned(
+              top: 0,
+              left: 0,
+              right: 0,
+              height: math.max(2 * _thumbRadius, _barHeight),
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _SegmentedTrackPainter(
+                    chapters: controller.chapters,
+                    total: total,
+                    progress: progress,
+                    buffered: buffered,
+                    currentStart: current?.start,
+                    currentEnd: current == null
+                        ? null
+                        : controller.endOf(current),
+                    barHeight: _barHeight,
+                    baseColor: primary.withValues(alpha: 0.24),
+                    currentColor: primary.withValues(alpha: 0.14),
+                    bufferedColor: primary.withValues(alpha: 0.24),
+                    progressColor: primary,
                   ),
                 ),
               ),
+            ),
+            bar,
           ],
         );
       },
@@ -56,50 +77,123 @@ class ChapterProgressBar extends StatelessWidget {
   }
 }
 
-class _ChapterTickPainter extends CustomPainter {
+class _SegmentedTrackPainter extends CustomPainter {
   final List<PlaybackChapter> chapters;
   final Duration total;
-  final Color tickColor;
+  final Duration progress;
+  final Duration buffered;
+  final Duration? currentStart;
+  final Duration? currentEnd;
+  final double barHeight;
+  final Color baseColor;
+  final Color currentColor;
+  final Color bufferedColor;
+  final Color progressColor;
 
-  _ChapterTickPainter({
+  _SegmentedTrackPainter({
     required this.chapters,
     required this.total,
-    required this.tickColor,
+    required this.progress,
+    required this.buffered,
+    required this.currentStart,
+    required this.currentEnd,
+    required this.barHeight,
+    required this.baseColor,
+    required this.currentColor,
+    required this.bufferedColor,
+    required this.progressColor,
   });
+
+  static const double _raise = 3;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // The package draws the bar centered inside an area as tall as the thumb
-    // diameter (max(2 * thumbRadius, barHeight) with defaults 10/5 => 20),
-    // and insets it horizontally by barHeight / 2 for the round cap.
-    // Mirroring that here keeps the ticks on the track.
-    const barAreaHeight = 20.0;
-    const barHeight = 5.0;
-    const barCenterY = barAreaHeight / 2;
-    if (total <= Duration.zero) return;
-    final paint = Paint()..color = tickColor;
-    for (final chapter in chapters) {
-      if (chapter.start > total) continue;
-      final fraction = chapter.start.inMilliseconds / total.inMilliseconds;
-      final x = (fraction * (size.width - barHeight) + barHeight / 2).clamp(
-        math.min<double>(10.0, size.width / 2),
-        math.max<double>(size.width / 2, size.width - 10.0),
+    if (total <= Duration.zero || size.width <= barHeight) return;
+    final capRadius = barHeight / 2;
+    double toX(double fraction) =>
+        fraction.clamp(0.0, 1.0) * (size.width - barHeight) + capRadius;
+    double xOf(Duration d) => toX(d.inMilliseconds / total.inMilliseconds);
+
+    final bounds = Offset.zero & size;
+    final centerY = size.height / 2;
+    final track = Path()
+      ..addRRect(
+        RRect.fromLTRBR(
+          0,
+          centerY - capRadius,
+          size.width,
+          centerY + capRadius,
+          Radius.circular(capRadius),
+        ),
       );
-      final rect = Rect.fromCenter(
-        center: Offset(x, barCenterY),
-        width: 2.5,
-        height: 11,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(1)),
-        paint,
+
+    Rect? currentRect;
+    final cs = currentStart;
+    final ce = currentEnd;
+    if (cs != null && ce != null && ce > cs) {
+      final left = cs <= Duration.zero ? 0.0 : xOf(cs);
+      final right = ce >= total ? size.width : xOf(ce);
+      if (right - left >= 0.5) {
+        final raised = barHeight + _raise;
+        track.addRRect(
+          RRect.fromLTRBR(
+            left,
+            centerY - raised / 2,
+            right,
+            centerY + raised / 2,
+            Radius.circular(raised / 2),
+          ),
+        );
+        currentRect = Rect.fromLTRB(left, 0, right, size.height);
+      }
+    }
+
+    final boundaries = ChapterBoundaries.compute(
+      chapters: chapters,
+      total: total,
+      start: 0,
+      end: size.width,
+      toX: toX,
+    );
+
+    canvas.saveLayer(bounds, Paint());
+    canvas.clipPath(track);
+    canvas.drawRect(bounds, Paint()..color = baseColor);
+    if (currentRect != null) {
+      canvas.drawRect(currentRect, Paint()..color = currentColor);
+    }
+    canvas.drawRect(
+      Rect.fromLTRB(0, 0, xOf(buffered), size.height),
+      Paint()..color = bufferedColor,
+    );
+    canvas.drawRect(
+      Rect.fromLTRB(0, 0, xOf(progress), size.height),
+      Paint()..color = progressColor,
+    );
+    final gapPaint = Paint()
+      ..blendMode = BlendMode.dstOut
+      ..color = Colors.black.withValues(alpha: boundaries.strength);
+    final halfGap = boundaries.gap / 2;
+    for (final x in boundaries.positions) {
+      canvas.drawRect(
+        Rect.fromLTRB(x - halfGap, 0, x + halfGap, size.height),
+        gapPaint,
       );
     }
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_ChapterTickPainter oldDelegate) =>
+  bool shouldRepaint(_SegmentedTrackPainter oldDelegate) =>
       oldDelegate.chapters != chapters ||
       oldDelegate.total != total ||
-      oldDelegate.tickColor != tickColor;
+      oldDelegate.progress != progress ||
+      oldDelegate.buffered != buffered ||
+      oldDelegate.currentStart != currentStart ||
+      oldDelegate.currentEnd != currentEnd ||
+      oldDelegate.barHeight != barHeight ||
+      oldDelegate.baseColor != baseColor ||
+      oldDelegate.currentColor != currentColor ||
+      oldDelegate.bufferedColor != bufferedColor ||
+      oldDelegate.progressColor != progressColor;
 }

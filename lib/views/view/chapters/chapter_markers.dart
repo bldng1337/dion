@@ -1,7 +1,10 @@
+import 'dart:math' as math;
+
 import 'package:awesome_extensions/awesome_extensions.dart';
 import 'package:dionysos/service/extension.dart' show ChapterKind;
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/views/view/chapters/chapter_controller.dart';
+import 'package:dionysos/views/view/chapters/chapter_track.dart';
 import 'package:flutter/material.dart';
 import 'package:media_kit/media_kit.dart';
 
@@ -10,12 +13,14 @@ class SeekbarGeometry {
   final double seekBarHeight;
   final EdgeInsets buttonBarMargin;
   final double buttonBarHeight;
+  final double thumbSize;
 
   const SeekbarGeometry({
     required this.seekBarMargin,
     required this.seekBarHeight,
     required this.buttonBarMargin,
     required this.buttonBarHeight,
+    required this.thumbSize,
   });
 }
 
@@ -50,12 +55,24 @@ class ChapterSeekbarOverlay extends StatelessWidget {
                   clipBehavior: Clip.none,
                   children: [
                     if (controller.hasChapters)
-                      CustomPaint(
-                        painter: _ChapterMarkerPainter(
-                          chapters: controller.chapters,
-                          duration: controller.player.state.duration,
-                          geometry: geometry,
-                        ),
+                      StreamBuilder<Duration>(
+                        stream: controller.player.stream.position,
+                        initialData: controller.player.state.position,
+                        builder: (context, snapshot) {
+                          final duration = controller.player.state.duration;
+                          return CustomPaint(
+                            painter: _ChapterMarkerPainter(
+                              chapters: controller.chapters,
+                              duration: duration,
+                              position: snapshot.data ?? Duration.zero,
+                              currentStart: chapter?.start,
+                              currentEnd: chapter == null
+                                  ? null
+                                  : controller.endOf(chapter),
+                              geometry: geometry,
+                            ),
+                          );
+                        },
                       ),
                     Positioned(
                       left: 0,
@@ -139,14 +156,23 @@ String _formatClock(Duration duration) {
   return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
 }
 
+/// Cuts the chapter gaps into media_kit's seek bar and brightens what is left
+/// of the current chapter. Everything stays within the bar's height; the
+/// overlay paints above the thumb, so the thumb's area is left untouched.
 class _ChapterMarkerPainter extends CustomPainter {
   final List<PlaybackChapter> chapters;
   final Duration duration;
+  final Duration position;
+  final Duration? currentStart;
+  final Duration? currentEnd;
   final SeekbarGeometry geometry;
 
   _ChapterMarkerPainter({
     required this.chapters,
     required this.duration,
+    required this.position,
+    required this.currentStart,
+    required this.currentEnd,
     required this.geometry,
   });
 
@@ -164,33 +190,55 @@ class _ChapterMarkerPainter extends CustomPainter {
       return;
     }
     final barWidth = size.width - leftInset - rightInset;
+    final barLeft = leftInset;
+    final barRight = leftInset + barWidth;
+    double toX(double fraction) =>
+        barLeft + fraction.clamp(0.0, 1.0) * barWidth;
+    double xOf(Duration d) => toX(d.inMilliseconds / duration.inMilliseconds);
     // Vertical positions measured upward from the controls' bottom edge,
     // then converted into the overlay widget's top-down coordinates.
     final markerTopFromBottom = g.buttonBarMargin.bottom + g.buttonBarHeight;
     final barCenterY =
         markerTopFromBottom - g.seekBarMargin.bottom - g.seekBarHeight / 2;
+    final barTop = barCenterY - g.seekBarHeight / 2;
+    final barBottom = barCenterY + g.seekBarHeight / 2;
 
-    final paint = Paint()..color = Colors.white.withValues(alpha: 0.8);
-    final shadow = Paint()..color = Colors.black.withValues(alpha: 0.6);
-    for (final chapter in chapters) {
-      final x =
-          leftInset +
-          (chapter.start.inMilliseconds / duration.inMilliseconds) * barWidth;
-      final rect = Rect.fromCenter(
-        center: Offset(x, barCenterY),
-        width: 2.5,
-        height: 9,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          rect.shift(const Offset(0.5, 0.5)),
-          const Radius.circular(1),
-        ),
-        shadow,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(1)),
-        paint,
+    // media_kit positions its thumb with this (slightly off-center) formula.
+    final fraction = (position.inMilliseconds / duration.inMilliseconds).clamp(
+      0.0,
+      1.0,
+    );
+    final thumbLeft = barLeft + (barWidth - g.thumbSize / 2) * fraction;
+    final thumbRight = thumbLeft + g.thumbSize;
+
+    final cs = currentStart;
+    final ce = currentEnd;
+    if (cs != null && ce != null && ce > cs) {
+      final left = math.max(xOf(cs), thumbRight);
+      final right = math.min(xOf(ce), barRight);
+      if (right > left) {
+        canvas.drawRect(
+          Rect.fromLTRB(left, barTop, right, barBottom),
+          Paint()..color = Colors.white.withValues(alpha: 0.28),
+        );
+      }
+    }
+
+    final boundaries = ChapterBoundaries.compute(
+      chapters: chapters,
+      total: duration,
+      start: barLeft,
+      end: barRight,
+      toX: toX,
+    );
+    final halfGap = boundaries.gap / 2;
+    final gapPaint = Paint()
+      ..color = Colors.black.withValues(alpha: 0.55 * boundaries.strength);
+    for (final x in boundaries.positions) {
+      if (x + halfGap > thumbLeft && x - halfGap < thumbRight) continue;
+      canvas.drawRect(
+        Rect.fromLTRB(x - halfGap, barTop, x + halfGap, barBottom),
+        gapPaint,
       );
     }
   }
@@ -199,6 +247,9 @@ class _ChapterMarkerPainter extends CustomPainter {
   bool shouldRepaint(_ChapterMarkerPainter oldDelegate) =>
       oldDelegate.chapters != chapters ||
       oldDelegate.duration != duration ||
+      oldDelegate.position != position ||
+      oldDelegate.currentStart != currentStart ||
+      oldDelegate.currentEnd != currentEnd ||
       oldDelegate.geometry != geometry;
 }
 

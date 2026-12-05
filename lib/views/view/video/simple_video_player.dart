@@ -555,6 +555,8 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
   static const double _seekBarSideInset = 16.0;
   static const double _seekBarBottom = 60.0;
   static const double _seekBarHeight = 3.5;
+  // media_kit's default; only the chapter overlay needs it spelled out.
+  static const double _seekBarThumbSize = 12.8;
   // Small enough that the seek bar's touch container hugs the visible bar
   // instead of reaching ~32px above it (the media_kit default of 36).
   static const double _seekBarContainerHeight = 18.0;
@@ -590,6 +592,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
             seekBarHeight: _seekBarHeight,
             buttonBarMargin: EdgeInsets.all(_barRowEdge),
             buttonBarHeight: _barRowHeight,
+            thumbSize: _seekBarThumbSize,
           ),
         ),
       ],
