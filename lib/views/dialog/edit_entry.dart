@@ -144,7 +144,19 @@ class _EntryEditorDialogState extends State<_EntryEditorDialog> {
     return true;
   }
 
-  List<String>? _listOverride(String text, List<String>? source) {
+  /// The override for a list field edited as comma separated [text], where
+  /// the entry [shown] its current values and the source has [source].
+  List<String>? _listOverride(
+    String text,
+    List<String>? shown,
+    List<String>? source,
+  ) {
+    // Untouched text keeps the values as they are: splitting it again would
+    // break up a value that contains a comma, like "Oda, Eiichiro".
+    if (text == _joinList(shown)) {
+      return shown == null || _sameList(shown, source) ? null : shown;
+    }
+    if (text == _joinList(source)) return null;
     final values = _splitList(text);
     return _sameList(values, source) ? null : values;
   }
@@ -161,8 +173,8 @@ class _EntryEditorDialogState extends State<_EntryEditorDialog> {
     final title = _title.text.trim();
     return EntryOverrides(
       title: title.isEmpty || title == _sourceTitle ? null : title,
-      author: _listOverride(_author.text, _source.author),
-      genres: _listOverride(_genres.text, _source.genres),
+      author: _listOverride(_author.text, widget.entry.author, _source.author),
+      genres: _listOverride(_genres.text, widget.entry.genres, _source.genres),
       description: _description.text.trim() == _source.description.trim()
           ? null
           : _description.text.trim(),
