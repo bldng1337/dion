@@ -35,7 +35,9 @@ Map<String, dynamic> applyJsonPatch(
     }
     final parent = resolvePointer(doc, tokens.sublist(0, tokens.length - 1));
     final key = tokens.last;
-    final value = op['value'];
+    // Copied: the op lives on in a cached patch, and the document is edited
+    // in place by later patches, which must not reach back into the op.
+    final value = _deepCopy(op['value']);
     switch (op['op']) {
       case 'add' || 'replace':
         if (parent is List) {
@@ -103,7 +105,7 @@ void _diffObject(
   for (final entry in after.entries) {
     final keyPath = '$path/${_escapeKey(entry.key)}';
     if (!before.containsKey(entry.key)) {
-      ops.add({'op': 'add', 'path': keyPath, 'value': entry.value});
+      ops.add({'op': 'add', 'path': keyPath, 'value': _deepCopy(entry.value)});
       continue;
     }
     _diffValue(before[entry.key], entry.value, keyPath, ops);
@@ -121,7 +123,7 @@ void _diffValue(
     _diffObject(before, after, path, ops);
     return;
   }
-  ops.add({'op': 'replace', 'path': path, 'value': after});
+  ops.add({'op': 'replace', 'path': path, 'value': _deepCopy(after)});
 }
 
 String _escapeKey(dynamic key) =>
@@ -150,3 +152,12 @@ dynamic resolvePointer(dynamic doc, List<String> tokens) {
   }
   return current;
 }
+
+Object? _deepCopy(Object? value) => switch (value) {
+  final Map<dynamic, dynamic> map => <String, dynamic>{
+    for (final MapEntry(:key, :value) in map.entries)
+      key as String: _deepCopy(value),
+  },
+  final List<dynamic> list => [for (final item in list) _deepCopy(item)],
+  _ => value,
+};
