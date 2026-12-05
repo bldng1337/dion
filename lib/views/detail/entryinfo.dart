@@ -37,6 +37,7 @@ import 'package:dionysos/views/note/wiki_link.dart';
 import 'package:dionysos/widgets/bounds.dart';
 import 'package:dionysos/widgets/buttons/clickable.dart';
 import 'package:dionysos/widgets/buttons/textbutton.dart';
+import 'package:dionysos/widgets/dialog.dart';
 import 'package:dionysos/widgets/foldabletext.dart';
 import 'package:dionysos/widgets/image.dart';
 import 'package:dionysos/widgets/note_markdown.dart';
@@ -850,11 +851,34 @@ class _LibraryButtonState extends State<_LibraryButton> {
               ? () async {
                   final router = GoRouter.of(context);
                   if (widget.entry is EntrySaved) {
-                    final entryDetailed = await (widget.entry as EntrySaved)
-                        .toDetailed();
-                    await (widget.entry as EntrySaved).delete();
-                    if (mounted) {
-                      router.replace('/detail', extra: [entryDetailed]);
+                    final saved = widget.entry as EntrySaved;
+                    final confirmed = await showConfirmDialog(
+                      context,
+                      title: 'Remove from Library',
+                      message:
+                          'Remove "${saved.title}" from your library? Its '
+                          'progress, notes, categories and downloads are '
+                          'deleted.',
+                      confirmLabel: 'Remove',
+                      destructive: true,
+                    );
+                    if (!confirmed) return;
+                    try {
+                      final entryDetailed = await saved.toDetailed();
+                      await saved.delete();
+                      if (mounted) {
+                        router.replace('/detail', extra: [entryDetailed]);
+                      }
+                    } catch (e, stack) {
+                      logger.e(
+                        'Failed to remove entry from library',
+                        error: e,
+                        stackTrace: stack,
+                      );
+                      showToast(
+                        'Could not remove "${saved.title}": $e',
+                        ToastKind.error,
+                      );
                     }
                   } else if (widget.entry is EntryDetailed) {
                     final saved = await (widget.entry as EntryDetailed)
