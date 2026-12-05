@@ -368,7 +368,11 @@ class LanSyncService extends ChangeNotifier {
           continue;
         }
         if (!removed.contains(info.id) && !oursById.containsKey(info.id)) {
-          await _installSharedExtension(info, peer.device.name);
+          await _exchangeOne(
+            info,
+            peer,
+            () => _installSharedExtension(info, peer.device.name),
+          );
         }
       }
       final theirsById = {for (final e in theirs) e.id: e};
@@ -376,16 +380,39 @@ class LanSyncService extends ChangeNotifier {
         if (!removed.contains(info.id) &&
             info.hasRemoteLocation &&
             !theirsById.containsKey(info.id)) {
-          await client.installPeerExtension(
-            pairedDevice: peer.device,
-            baseUrl: peer.httpUrl,
-            info: info,
+          await _exchangeOne(
+            info,
+            peer,
+            () => client.installPeerExtension(
+              pairedDevice: peer.device,
+              baseUrl: peer.httpUrl,
+              info: info,
+            ),
           );
         }
       }
     } catch (e, st) {
       logger.w(
         'LAN sync: extension exchange with ${peer.device.name} failed',
+        error: e,
+        stackTrace: st,
+      );
+    }
+  }
+
+  /// Runs one extension's install; one that fails (e.g. a dead location)
+  /// must not stop the others.
+  Future<void> _exchangeOne(
+    ExtensionSyncInfo info,
+    OnlinePeer peer,
+    Future<void> Function() install,
+  ) async {
+    try {
+      await install();
+    } catch (e, st) {
+      logger.w(
+        'LAN sync: installing extension ${info.id} with ${peer.device.name} '
+        'failed',
         error: e,
         stackTrace: st,
       );
