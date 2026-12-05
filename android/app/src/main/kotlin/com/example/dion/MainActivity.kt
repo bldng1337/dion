@@ -19,7 +19,9 @@ class MainActivity : AudioServiceActivity() {
         private const val REQUEST_STORAGE = 4242
     }
 
-    private var pendingPermissionResult: MethodChannel.Result? = null
+    // Android shows one permission dialog at a time, so overlapping requests
+    // wait for the one in flight and are each answered when it closes.
+    private val pendingPermissionResults = mutableListOf<Pair<MethodChannel.Result, Boolean>>()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -59,7 +61,9 @@ class MainActivity : AudioServiceActivity() {
             result.success(Environment.isExternalStorageManager())
             return
         }
-        pendingPermissionResult = result
+        val inFlight = pendingPermissionResults.isNotEmpty()
+        pendingPermissionResults.add(result to write)
+        if (inFlight) return
         val permissions = if (write) {
             arrayOf(
                 Manifest.permission.READ_EXTERNAL_STORAGE,
@@ -78,12 +82,11 @@ class MainActivity : AudioServiceActivity() {
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQUEST_STORAGE) return
-        val result = pendingPermissionResult ?: return
-        pendingPermissionResult = null
-        result.success(
-            grantResults.isNotEmpty() &&
-                grantResults.all { it == PackageManager.PERMISSION_GRANTED }
-        )
+        val pending = pendingPermissionResults.toList()
+        pendingPermissionResults.clear()
+        for ((result, write) in pending) {
+            result.success(hasStorageAccess(write))
+        }
     }
 
     private fun openAllFilesAccessSettings(): Boolean {
