@@ -83,7 +83,11 @@ class ChapterController with ChangeNotifier implements Disposable {
   Duration endOf(PlaybackChapter chapter) {
     final explicit = chapter.end;
     if (explicit != null && explicit > chapter.start) {
-      return explicit;
+      // A source can claim an end past the media; seeking there would skip
+      // past the end of the file.
+      return _duration > Duration.zero && explicit > _duration
+          ? _duration
+          : explicit;
     }
     final index = _chapters.indexOf(chapter);
     if (index >= 0 && index + 1 < _chapters.length) {
@@ -103,17 +107,23 @@ class ChapterController with ChangeNotifier implements Disposable {
     if (chapters == null || chapters.isEmpty) {
       _chapters = const [];
     } else {
+      // Extension-supplied times: drop the unusable, and sort since the
+      // chapter lookup is a binary search.
       _chapters = [
         for (final chapter in chapters)
-          PlaybackChapter(
-            chapter.title,
-            Duration(milliseconds: (chapter.start * 1000).round()),
-            end: chapter.end == null
-                ? null
-                : Duration(milliseconds: (chapter.end! * 1000).round()),
-            kind: chapter.kind,
-          ),
-      ];
+          if (chapter.start.isFinite)
+            PlaybackChapter(
+              chapter.title,
+              _seconds(chapter.start < 0 ? 0 : chapter.start),
+              end: switch (chapter.end) {
+                final end? when end.isFinite && end > chapter.start => _seconds(
+                  end,
+                ),
+                _ => null,
+              },
+              kind: chapter.kind,
+            ),
+      ]..sort((a, b) => a.start.compareTo(b.start));
     }
     _notify();
     await _readPlayerChapters();
@@ -307,6 +317,9 @@ class ChapterController with ChangeNotifier implements Disposable {
     if (_disposed) return;
     notifyListeners();
   }
+
+  static Duration _seconds(double seconds) =>
+      Duration(milliseconds: (seconds * 1000).round());
 
   static const _seekThreshold = Duration(seconds: 2);
   static const _autoSkipEpsilon = Duration(milliseconds: 250);
