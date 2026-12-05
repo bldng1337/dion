@@ -115,6 +115,14 @@ class HugeListViewState<T> extends State<HugeListView<T>>
     ).disposedBy(scope);
   }
 
+  @override
+  void didUpdateWidget(covariant HugeListView<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.totalCount != widget.totalCount) {
+      totalItemCount = widget.totalCount;
+    }
+  }
+
   void _sendScroll() {
     final current = _currentFirst();
     widget.firstShown?.call(current);
