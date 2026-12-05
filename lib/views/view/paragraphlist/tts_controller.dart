@@ -412,9 +412,11 @@ class TtsController with ChangeNotifier implements Disposable {
 
   Future<void> pause() async {
     if (_state == TtsState.playing) {
-      _generation++;
+      final generation = ++_generation;
       _engineBusy = false;
       await _tts.pause();
+      // A stop() while the engine paused wins.
+      if (generation != _generation) return;
       _state = TtsState.paused;
       _notifyState();
     }
