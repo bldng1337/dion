@@ -8,6 +8,13 @@ import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/dialog.dart';
 import 'package:flutter/material.dart';
 
+/// Names here come from the other device unchecked; keep them to one short
+/// line so they cannot pass for the dialog's own text.
+String _peerText(String text) {
+  final line = text.replaceAll(RegExp('[\x00-\x1f\x7f]'), ' ').trim();
+  return line.length <= 64 ? line : '${line.substring(0, 63)}…';
+}
+
 class PairingConfirmDialog extends StatelessWidget {
   final String peerName;
   final String peerFingerprint;
@@ -37,7 +44,7 @@ class PairingConfirmDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '"$peerName" wants to pair with this device for library sync.',
+              '"${_peerText(peerName)}" wants to pair with this device for library sync.',
               style: context.bodyMedium,
             ),
             const SizedBox(height: DionSpacing.lg),
@@ -134,7 +141,8 @@ class SharedExtensionInstallDialog extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '"$peerName" shared the extension "$extensionName". Extensions '
+              '"${_peerText(peerName)}" shared the extension '
+              '"${_peerText(extensionName)}". Extensions '
               'run code on this device, so only install it if you trust its '
               'source.',
               style: context.bodyMedium,
