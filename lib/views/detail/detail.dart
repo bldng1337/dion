@@ -73,7 +73,14 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
 
   List<ContextMenuItem> get contextItems {
     final target = hovered;
-    final targets = {...selected, ?target};
+    final count = switch (entry) {
+      final EntryDetailed detailed => detailed.episodes.length,
+      _ => 0,
+    };
+    final targets = {
+      for (final index in [...selected, ?target])
+        if (index < count) index,
+    };
     return [
       ContextMenuItem(
         label: 'Bookmark',
@@ -275,6 +282,9 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
       }
       final e = await (entry! as EntrySaved).refresh(token: tok, full: full);
       entry = e;
+      // A refresh can add, drop or reorder episodes, so indexes go stale.
+      selected.clear();
+      hovered = null;
       refreshError = null;
       refreshStack = null;
       if (mounted) {
@@ -299,6 +309,8 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
     }
     entry = newentry;
     _lastSeed = newentry;
+    selected.clear();
+    hovered = null;
     if (tok.isDisposed) {
       tok = CancelToken()..disposedBy(scope);
     }
@@ -419,6 +431,8 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
               navigator.replace('/detail', extra: [migrated]);
               setState(() {
                 entry = migrated;
+                selected.clear();
+                hovered = null;
               });
             }
           },
