@@ -4,6 +4,7 @@ import 'package:dionysos/data/settings/appsettings.dart';
 import 'package:dionysos/routes.dart';
 import 'package:dionysos/service/periodic_service.dart';
 import 'package:dionysos/service/preference.dart';
+import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/theme.dart';
 import 'package:flutter/cupertino.dart';
@@ -35,10 +36,25 @@ void main() async {
     return true;
   };
   if (!Platform.isWindows) {
-    await Workmanager().initialize(backgroundTaskDispatcher);
+    try {
+      await Workmanager().initialize(backgroundTaskDispatcher);
+    } catch (e, stack) {
+      logger.e(
+        'Failed to initialise background tasks',
+        error: e,
+        stackTrace: stack,
+      );
+    }
   }
   // The first frame already needs the theme setting.
-  await PreferenceService.ensureInitialized();
+  try {
+    await PreferenceService.ensureInitialized();
+  } catch (e, stack) {
+    logger.e('Failed to load preferences', error: e, stackTrace: stack);
+    // Without a widget tree the window would just stay blank.
+    runApp(_StartupError(error: e));
+    return;
+  }
   final route = getRoutes();
   appRouter = route;
   initApp(route: route);
@@ -77,4 +93,24 @@ void initApp({required RouterConfig<Object> route}) {
       },
     ),
   );
+}
+
+class _StartupError extends StatelessWidget {
+  final Object error;
+  const _StartupError({required this.error});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'dion',
+      home: Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(DionSpacing.lg),
+            child: SelectableText('dion failed to start:\n$error'),
+          ),
+        ),
+      ),
+    );
+  }
 }
