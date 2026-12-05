@@ -110,6 +110,10 @@ class EntryDetailedImpl implements EntryDetailed {
 
   @override
   Future<EntrySaved> toSaved({bool applyRules = true}) async {
+    // A stale page can still offer to add an entry that was saved since;
+    // fresh state saved over it would wipe its progress, notes and categories.
+    final existing = await locate<Database>().isSaved(this);
+    if (existing != null) return existing;
     final saved = EntrySaved(
       entry: entry,
       original: entry,
@@ -134,6 +138,12 @@ class EntryDetailedImpl implements EntryDetailed {
     List<Category> categories, {
     bool applyRules = true,
   }) async {
+    final existing = await locate<Database>().isSaved(this);
+    if (existing != null) {
+      existing.categories = categories;
+      await existing.save();
+      return existing;
+    }
     final saved = EntrySaved(
       entry: entry,
       original: entry,
