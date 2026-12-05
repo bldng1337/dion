@@ -66,9 +66,15 @@ class PermissionRequestDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Domains:', style: context.bodyMedium),
-          ...domains.map(
-            (domain) => Text('  • $domain', style: context.bodySmall),
-          ),
+          // The list comes from the extension, so it is capped.
+          ...domains
+              .take(_maxShownDomains)
+              .map((domain) => Text('  • $domain', style: context.bodySmall)),
+          if (domains.length > _maxShownDomains)
+            Text(
+              '  and ${domains.length - _maxShownDomains} more',
+              style: context.bodySmall,
+            ),
         ],
       ),
       Permission_ActionPopup() => Text(
@@ -200,9 +206,29 @@ class PermissionRequestDialog extends StatelessWidget {
   }
 }
 
+const _maxShownDomains = 10;
+
+final Map<(String, Permission), Future<bool>> _pendingRequests = {};
+
 /// Shows a permission request dialog and returns whether the user granted permission.
 /// Uses the global navigatorKey to show the dialog.
+///
+/// An extension repeating a request that is still on screen gets the answer
+/// to that one instead of stacking another non-dismissible dialog.
 Future<bool> requestPermissionFromUser({
+  required ExtensionData extensionData,
+  required Permission permission,
+  String? message,
+}) {
+  final key = (extensionData.id, permission);
+  return _pendingRequests[key] ??= _requestPermissionFromUser(
+    extensionData: extensionData,
+    permission: permission,
+    message: message,
+  ).whenComplete(() => _pendingRequests.remove(key));
+}
+
+Future<bool> _requestPermissionFromUser({
   required ExtensionData extensionData,
   required Permission permission,
   String? message,
