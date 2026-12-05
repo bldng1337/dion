@@ -707,13 +707,15 @@ DEFINE INDEX IF NOT EXISTS activity_entry_uid_idx ON TABLE activity FIELDS entry
 
   Future<Duration> getActivityDuration(DateTime time, Duration duration) async {
     final end = time.add(duration);
+    // End-exclusive: callers pass back-to-back day ranges, and an activity
+    // starting exactly at midnight belongs to the second day only.
     final [dbres] = await db.query(
       '''
 math::sum(
 SELECT VALUE duration FROM activity
 WHERE
   time >= \$start AND
-  time <= \$end AND
+  time < \$end AND
   duration > 0
 )'''
           .trim(),
