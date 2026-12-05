@@ -141,14 +141,19 @@ class _UpdateDialogState extends State<UpdateDialog> {
         ],
       );
     }
-    return DionAlertDialog(
-      title: const Text('Installing Update...'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(message),
-          DionProgressBar(value: progress, type: DionProgressType.linear),
-        ],
+    // The install carries on regardless, and on Windows ends by closing the
+    // app, so the dialog saying so must not be dismissed meanwhile.
+    return PopScope(
+      canPop: false,
+      child: DionAlertDialog(
+        title: const Text('Installing Update...'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(message),
+            DionProgressBar(value: progress, type: DionProgressType.linear),
+          ],
+        ),
       ),
     );
   }
