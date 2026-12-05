@@ -2,6 +2,10 @@ import 'package:dionysos/data/rating.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:flutter/material.dart';
 
+/// Upper bound on rendered stars; the count can come from an extension's
+/// custom UI and is otherwise unvalidated.
+const maxDisplayedStars = 10;
+
 class Stardisplay extends StatelessWidget {
   final IconData icon;
   final double width;
