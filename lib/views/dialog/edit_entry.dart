@@ -8,6 +8,7 @@ import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/file_utils.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/service.dart';
+import 'package:dionysos/utils/toast.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
 import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/dialog.dart';
@@ -190,6 +191,7 @@ class _EntryEditorDialogState extends State<_EntryEditorDialog> {
       if (mounted) Navigator.of(context).pop(changed);
     } catch (e, stack) {
       logger.e('Failed to save entry edits', error: e, stackTrace: stack);
+      showToast('Could not save the changes: $e', rust.ToastKind.error);
       if (mounted) setState(() => _saving = false);
     }
   }
