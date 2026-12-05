@@ -610,7 +610,7 @@ class DownloadService {
         await for (final entry in ext.list()) {
           if (entry is! Directory) continue;
           await for (final episode in entry.list()) {
-            if (episode is Directory && await _readIndex(episode) == null) {
+            if (episode is Directory && await _isInterrupted(episode)) {
               dead.add(episode);
             }
           }
@@ -736,6 +736,25 @@ class DownloadService {
     } catch (_) {
       // A missing or broken index belongs to an interrupted download.
       return null;
+    }
+  }
+
+  /// Whether [dir] holds a download that was interrupted. An index that
+  /// cannot be read right now (locked, storage briefly unavailable) says
+  /// nothing about that, so its folder is kept.
+  static Future<bool> _isInterrupted(Directory dir) async {
+    final file = dir.getFile('index.json');
+    try {
+      if (!await file.exists()) return true;
+      final index = jsonDecode(await file.readAsString());
+      return index is! Map ||
+          index['version'] != downloadVersion ||
+          index['finished'] != true;
+    } on FormatException {
+      return true;
+    } on FileSystemException catch (e) {
+      logger.w('Keeping download whose index is unreadable', error: e);
+      return false;
     }
   }
 
