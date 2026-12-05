@@ -156,6 +156,7 @@ class Storage extends StatelessWidget {
               SettingNumberbox<int>(
                 title: 'Interval (days)',
                 setting: settings.backup.auto.interval,
+                min: 1,
               ),
               SettingToggle(
                 title: 'Back Up Before Updating',
@@ -169,6 +170,7 @@ class Storage extends StatelessWidget {
                 description:
                     'Older backups are deleted whenever a new one is created',
                 setting: settings.backup.keep,
+                min: 1,
               ),
             ],
           ),

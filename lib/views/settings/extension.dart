@@ -40,6 +40,7 @@ class ExtensionSettings extends StatelessWidget {
                 title: 'Check Interval',
                 description: 'Hours between checks',
                 setting: settings.extension.autoUpdate.interval,
+                min: 1,
               ).conditional(settings.extension.autoUpdate.enabled),
             ],
           ),

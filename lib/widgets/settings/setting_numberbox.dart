@@ -27,12 +27,16 @@ class SettingNumberbox<T extends num> extends StatefulWidget {
   final IconData? icon;
   final Setting<T, dynamic> setting;
 
+  /// Values below it are rejected and the field shows the stored value again.
+  final num? min;
+
   const SettingNumberbox({
     super.key,
     required this.title,
     this.description,
     this.icon,
     required this.setting,
+    this.min,
   });
 
   @override
@@ -76,7 +80,11 @@ class _SettingNumberboxState<T extends num> extends State<SettingNumberbox<T>>
   void _applyControllerValueToSetting() {
     final text = _controller.text;
     final parsed = num.tryParse(text);
-    if (parsed == null) return;
+    final min = widget.min;
+    if (parsed == null || (min != null && parsed < min)) {
+      _controller.text = widget.setting.value.toString();
+      return;
+    }
     widget.setting.value = _convert(parsed);
   }
 
@@ -114,7 +122,7 @@ class _SettingNumberboxState<T extends num> extends State<SettingNumberbox<T>>
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             inputFormatters: [
               SinglePeriodEnforcer(),
-              FilteringTextInputFormatter.allow(RegExp(r'[\d\.]')),
+              FilteringTextInputFormatter.allow(RegExp(r'[\d\.\-]')),
             ],
             onSubmitted: (_) => _applyControllerValueToSetting(),
             onTapOutside: (_) => _applyControllerValueToSetting(),

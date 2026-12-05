@@ -91,6 +91,7 @@ class LibrarySettings extends StatelessWidget {
                 title: 'Refresh Interval',
                 description: 'Hours between checks',
                 setting: settings.library.autoRefresh.interval,
+                min: 1,
               ).conditional(settings.library.autoRefresh.enabled),
               SettingToggle(
                 title: 'Notifications',
