@@ -590,6 +590,9 @@ class DownloadService {
 
   final _revisionChanges = StreamController<void>.broadcast();
 
+  /// Fires whenever downloads were added, finished or deleted.
+  Stream<void> get revisionChanges => _revisionChanges.stream;
+
   /// Task starts are paced per extension so one source's politeness delay
   /// doesn't throttle unrelated extensions.
   Ratelimit _ratelimitFor(EpisodePath ep) {

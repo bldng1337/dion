@@ -7,6 +7,7 @@ import 'package:dionysos/service/backup.dart';
 import 'package:dionysos/service/backup_import.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/directoryprovider.dart';
+import 'package:dionysos/service/downloads.dart';
 import 'package:dionysos/service/lansync/lansync_service.dart';
 import 'package:dionysos/utils/async.dart';
 import 'package:dionysos/utils/design_tokens.dart';
@@ -499,10 +500,22 @@ class _StorageStatsSection extends StatefulWidget {
   State<_StorageStatsSection> createState() => _StorageStatsSectionState();
 }
 
-class _StorageStatsSectionState extends State<_StorageStatsSection> {
-  // Computed once: the scan walks every download and rebuilds (resize,
-  // theme) would otherwise restart it.
-  late final Future<StorageStats> _stats = _calculateStorageStats();
+class _StorageStatsSectionState extends State<_StorageStatsSection>
+    with StateDisposeScopeMixin {
+  // Not computed in build: the scan walks every download and rebuilds
+  // (resize, theme) would otherwise restart it. Downloads deleted on the
+  // pages pushed from here do recompute it.
+  late Future<StorageStats> _stats = _calculateStorageStats();
+
+  @override
+  void initState() {
+    super.initState();
+    if (has<DownloadService>()) {
+      locate<DownloadService>().revisionChanges
+          .listen((_) => setState(() => _stats = _calculateStorageStats()))
+          .disposedBy(scope);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
