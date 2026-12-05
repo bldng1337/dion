@@ -7,6 +7,7 @@ import 'package:dionysos/service/backup.dart';
 import 'package:dionysos/service/backup_import.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/directoryprovider.dart';
+import 'package:dionysos/service/lansync/lansync_service.dart';
 import 'package:dionysos/utils/async.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/file_utils.dart';
@@ -201,16 +202,40 @@ class Storage extends StatelessWidget {
                 icon: Icons.delete_outline,
                 isDestructive: true,
                 onTap: () async {
+                  // Synced copies would bring the library back, so they are
+                  // detached first.
+                  final lan = has<LanSyncService>()
+                      ? locate<LanSyncService>()
+                      : null;
+                  final paired = lan?.pairingStore.devices ?? const [];
+                  final fileSync = settings.sync.mode.value == SyncMode.file;
+                  const clearMessage =
+                      'Permanently remove your whole library, including '
+                      'categories, progress, notes and activity history?';
+                  final unpairMessage =
+                      'This also unpairs ${paired.length} '
+                      '${paired.length == 1 ? 'device' : 'devices'}, '
+                      'which would otherwise sync the library back.';
+                  const fileSyncMessage =
+                      'File sync is turned off as well, since the sync file '
+                      'would restore the library.';
                   final confirmed = await showConfirmDialog(
                     context,
                     title: 'Clear Database',
-                    message:
-                        'Permanently remove your whole library, including '
-                        'categories, progress, notes and activity history?',
+                    message: [
+                      clearMessage,
+                      if (paired.isNotEmpty) unpairMessage,
+                      if (fileSync) fileSyncMessage,
+                    ].join('\n\n'),
                     confirmLabel: 'Clear',
                     destructive: true,
                   );
-                  if (confirmed) await locate<Database>().clear();
+                  if (!confirmed) return;
+                  for (final device in paired) {
+                    await lan!.unpair(device.deviceId);
+                  }
+                  if (fileSync) settings.sync.mode.value = SyncMode.none;
+                  await locate<Database>().clear();
                 },
               ),
               _StorageAction(
