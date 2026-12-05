@@ -116,6 +116,7 @@ class LanSyncServer {
 
   static const _kDeniedCooldown = Duration(seconds: 10);
   static const _kMaxJsonBytes = 1024 * 1024;
+  static const _kBodyIdleTimeout = Duration(seconds: 30);
 
   LanSyncServer({
     required this._identity,
@@ -613,7 +614,9 @@ class LanSyncServer {
   Future<Map<String, dynamic>?> _readJson(HttpRequest req) async {
     try {
       final bytes = BytesBuilder(copy: false);
-      await for (final chunk in req) {
+      // Sync routes share one queue, so a peer that stops sending mid-body
+      // must not hold it until the connection times out.
+      await for (final chunk in req.timeout(_kBodyIdleTimeout)) {
         bytes.add(chunk);
         if (bytes.length > _kMaxJsonBytes) return null;
       }
