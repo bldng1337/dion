@@ -280,7 +280,7 @@ class _LibraryState extends State<Library> with StateDisposeScopeMixin {
           tooltip: 'Add Category',
           icon: const Icon(Icons.add),
           onPressed: () {
-            showAddCategoryDialog(context, categories.length);
+            showAddCategoryDialog(context);
           },
         ),
       ),

@@ -170,7 +170,7 @@ class _UpdateCategoryDialogState extends State<_UpdateCategoryDialog>
   }
 }
 
-void showAddCategoryDialog(BuildContext context, int index) {
+void showAddCategoryDialog(BuildContext context) {
   final db = locate<Database>();
   showAdaptiveDialog(
     context: context,
@@ -185,13 +185,7 @@ void showAddCategoryDialog(BuildContext context, int index) {
             DionTextbox(onChanged: (value) => categoryname = value),
             DionTextbutton(
               onPressed: () async {
-                if (categoryname.isEmpty) {
-                  Navigator.pop(context);
-                  return;
-                }
-                await db.updateCategory(
-                  Category.construct(categoryname, index),
-                );
+                await db.addCategory(categoryname);
                 if (!context.mounted) {
                   return;
                 }
@@ -291,9 +285,7 @@ class _CategorySettingsState extends State<CategorySettings>
               );
             },
           ),
-        _AddCategoryButton(
-          onTap: () => showAddCategoryDialog(context, categories.length),
-        ),
+        _AddCategoryButton(onTap: () => showAddCategoryDialog(context)),
       ],
     );
   }

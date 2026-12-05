@@ -253,17 +253,14 @@ class _CategoryPickerBodyState extends State<_CategoryPickerBody>
   }
 
   Future<void> _addCategory() async {
-    final name = _newCategoryController.text.trim();
-    if (name.isEmpty) return;
     final db = locate<Database>();
-    final categories = await db.getCategories();
-    final category = Category.construct(name, categories.length);
-    await db.updateCategory(category);
+    final category = await db.addCategory(_newCategoryController.text);
+    if (category == null) return;
     _newCategoryController.clear();
     if (mounted) {
       setState(() {
         _categoriesFuture = db.getCategories();
-        _categories.add(category);
+        if (!_categories.contains(category)) _categories.add(category);
       });
     }
   }

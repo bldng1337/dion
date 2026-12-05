@@ -319,6 +319,26 @@ DEFINE INDEX IF NOT EXISTS activity_entry_uid_idx ON TABLE activity FIELDS entry
     // return await adapter.selectDataClasses<Category>(categoryTable).toList();
   }
 
+  /// Adds a category named [name], or returns the existing one of that name
+  /// (ignoring case and surrounding whitespace). Returns null for a blank name.
+  Future<Category?> addCategory(String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return null;
+    final categories = await getCategories();
+    final existing = categories
+        .where((c) => c.name.trim().toLowerCase() == trimmed.toLowerCase())
+        .firstOrNull;
+    if (existing != null) return existing;
+    // Past the highest index: the count repeats an index after a deletion.
+    final index = categories.fold(
+      -1,
+      (max, c) => c.index > max ? c.index : max,
+    );
+    final category = Category.construct(trimmed, index + 1);
+    await updateCategory(category);
+    return category;
+  }
+
   Future<void> updateCategory(Category category) async {
     await adapter.save(category);
     notifyListeners([DBEvent.categoryUpdated]);
