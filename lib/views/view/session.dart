@@ -11,6 +11,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:uuid/uuid.dart';
 
+/// How long a reader may go without interaction before the time is no
+/// longer counted as reading. Long enough for a slow page, a long paragraph
+/// or a scene without input; shorter than a real break.
+const sessionIdleTimeout = Duration(minutes: 5);
+
 class SessionData extends InheritedWidget {
   final SessionManager manager;
 
@@ -78,7 +83,7 @@ class _SessionState extends State<Session>
 
   Future<void> updateSession() async {
     final db = locate<Database>();
-    if (DateTime.now().difference(lastKeepAlive) > const Duration(minutes: 1)) {
+    if (DateTime.now().difference(lastKeepAlive) > sessionIdleTimeout) {
       await db.addActivity(session);
       // The reader may have closed (disposing the notifier) meanwhile.
       if (!mounted) return;
@@ -135,7 +140,7 @@ class _SessionState extends State<Session>
   void dispose() {
     // Persist immediately on teardown.
     final now = DateTime.now();
-    final idle = now.difference(lastKeepAlive) > const Duration(minutes: 1);
+    final idle = now.difference(lastKeepAlive) > sessionIdleTimeout;
     final ep = widget.source.episode;
     unawaited(
       locate<Database>().addActivity(
