@@ -5,12 +5,21 @@ import 'package:dionysos/utils/file_utils.dart';
 import 'package:dionysos/utils/internetfile.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:rhttp/rhttp.dart' as rhttp;
 import 'package:uuid/v4.dart';
+
+/// Cancels the download behind a [resolveSourceFile] call, for a reader that
+/// closes before the file arrived.
+class SourceFileCancel {
+  final rhttp.CancelToken _token = rhttp.CancelToken();
+
+  void cancel() => _token.cancel();
+}
 
 /// Resolves a source link to a local file. Remote sources are streamed into
 /// the temporary directory so readers can open them lazily from disk (e.g.
 /// PDFium random access) instead of buffering the whole file in memory.
-Future<File> resolveSourceFile(Link link) async {
+Future<File> resolveSourceFile(Link link, {SourceFileCancel? cancel}) async {
   if (isFileUrl(link.url)) {
     return fileFromUrl(link.url);
   }
@@ -20,7 +29,18 @@ Future<File> resolveSourceFile(Link link) async {
     dir,
     filename: 'source-${const UuidV4().generate()}',
   );
-  return InternetFile.streamToFile(link.url, file, headers: link.header);
+  try {
+    return await InternetFile.streamToFile(
+      link.url,
+      file,
+      headers: link.header,
+      rhttpToken: cancel?._token,
+    );
+  } catch (_) {
+    // Nothing gets a handle on a failed download, so nothing else deletes it.
+    await deleteResolvedSource(link, file);
+    rethrow;
+  }
 }
 
 /// Deletes a file created by [resolveSourceFile]. Failures (e.g. the platform

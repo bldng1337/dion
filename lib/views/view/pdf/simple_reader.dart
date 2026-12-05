@@ -55,8 +55,10 @@ class _SimplePdfReaderState extends State<SimplePdfReader>
     with StateDisposeScopeMixin {
   PdfViewerController? _controller;
   int _savedPage = 0;
+  final SourceFileCancel _sourceCancel = SourceFileCancel();
   late final Future<File> _sourceFile = resolveSourceFile(
     widget.sourcedata.link,
+    cancel: _sourceCancel,
   );
 
   void _onViewChanged() {
@@ -91,12 +93,12 @@ class _SimplePdfReaderState extends State<SimplePdfReader>
   void dispose() {
     widget.source.episode.save();
     WakelockPlus.toggle(enable: false);
+    _sourceCancel.cancel();
     unawaited(
       _sourceFile
           .then((file) => deleteResolvedSource(widget.sourcedata.link, file))
-          .catchError((Object e) {
-            logger.w('Failed to clean up pdf source file', error: e);
-          }),
+          // A failed or cancelled download already cleaned up after itself.
+          .catchError((Object _) {}),
     );
     super.dispose();
   }

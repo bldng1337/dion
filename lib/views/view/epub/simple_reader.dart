@@ -57,12 +57,16 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
   EpubController? _controller;
   bool _disposed = false;
   DateTime _lastProgressSave = DateTime.now();
+  final SourceFileCancel _sourceCancel = SourceFileCancel();
   late final Future<EpubController> _loader = _load();
 
   Future<EpubController> _load() async {
     final epdata = widget.source.episode.data;
     final saved = epdata.progress;
-    final file = await resolveSourceFile(widget.sourcedata.link);
+    final file = await resolveSourceFile(
+      widget.sourcedata.link,
+      cancel: _sourceCancel,
+    );
     final bytes = await file.readAsBytes();
     if (!isFileUrl(widget.sourcedata.link.url)) {
       // The book is fully in memory now, the temporary download is dead weight.
@@ -138,6 +142,7 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
   @override
   void dispose() {
     _disposed = true;
+    _sourceCancel.cancel();
     // Progress writes are throttled; keep the position of a quick exit.
     final cfi = _controller?.generateEpubCfi();
     if (cfi != null) {
