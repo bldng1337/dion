@@ -100,6 +100,7 @@ class _ParagraphListReaderState extends State<ParagraphListReader>
           paragraphs: source.paragraphs,
           hasNext: supplier.episode.hasnext,
           media: ttsMediaInfoFor(supplier.episode),
+          chapter: supplier.episode,
         );
       };
     }

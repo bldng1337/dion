@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:awesome_extensions/awesome_extensions.dart' hide NavigatorExt;
 import 'package:dionysos/data/entry/entry_saved.dart';
 import 'package:dionysos/data/settings/appsettings.dart';
@@ -303,14 +305,27 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
             ..disposedBy(scope),
       ];
     }
+    final episode = widget.source.episode;
     if (tts.state == TtsState.stopped) {
       tts.loadParagraphs(
         widget.sourcedata.paragraphs,
-        hasNextChapter: widget.source.episode.hasnext,
-        mediaInfo: ttsMediaInfoFor(widget.source.episode),
+        hasNextChapter: episode.hasnext,
+        mediaInfo: ttsMediaInfoFor(episode),
+        chapter: episode,
+      );
+    } else if (tts.chapter != episode) {
+      // The chapter was changed by hand while narration was running or
+      // paused; the loaded paragraphs still belong to the previous one.
+      unawaited(
+        tts.switchChapter(
+          widget.sourcedata.paragraphs,
+          chapter: episode,
+          hasNextChapter: episode.hasnext,
+          mediaInfo: ttsMediaInfoFor(episode),
+        ),
       );
     } else {
-      tts.setMediaInfo(ttsMediaInfoFor(widget.source.episode));
+      tts.setMediaInfo(ttsMediaInfoFor(episode));
     }
   }
 

@@ -21,6 +21,7 @@ typedef TtsNextChapter = ({
   List<Paragraph> paragraphs,
   bool hasNext,
   TtsMediaInfo? media,
+  Object? chapter,
 });
 
 class TtsStateData extends InheritedWidget {
@@ -237,11 +238,19 @@ class TtsController with ChangeNotifier implements Disposable {
     _audioHandler.onSkipPrevious = skipToPreviousParagraph;
   }
 
+  Object? _chapter;
+
+  /// Identifies the chapter whose paragraphs are loaded, as passed to
+  /// [loadParagraphs].
+  Object? get chapter => _chapter;
+
   void loadParagraphs(
     List<Paragraph> paragraphs, {
     bool hasNextChapter = false,
     TtsMediaInfo? mediaInfo,
+    Object? chapter,
   }) {
+    _chapter = chapter;
     _segments = extractTextFromParagraphs(paragraphs);
     _segmentIndex = 0;
     _currentParagraphIndex = _segments.isNotEmpty ? _segments[0].$1 : -1;
@@ -254,6 +263,26 @@ class TtsController with ChangeNotifier implements Disposable {
       _audioHandler.publishMediaItem(mediaInfo);
     }
     notifyListeners();
+  }
+
+  /// Replaces the chapter being narrated, after the reader moved to another
+  /// one. Playing narration continues at the top of the new chapter, paused
+  /// narration resumes there.
+  Future<void> switchChapter(
+    List<Paragraph> paragraphs, {
+    required Object chapter,
+    bool hasNextChapter = false,
+    TtsMediaInfo? mediaInfo,
+  }) async {
+    // Abandons a next-chapter load still in flight.
+    _generation++;
+    loadParagraphs(
+      paragraphs,
+      hasNextChapter: hasNextChapter,
+      mediaInfo: mediaInfo,
+      chapter: chapter,
+    );
+    if (_state == TtsState.playing) await _speakCurrentSegment();
   }
 
   void setMediaInfo(TtsMediaInfo? mediaInfo) {
@@ -371,6 +400,7 @@ class TtsController with ChangeNotifier implements Disposable {
         next.paragraphs,
         hasNextChapter: next.hasNext,
         mediaInfo: next.media,
+        chapter: next.chapter,
       );
       // Continue reading the new chapter from the top.
       await _speakCurrentSegment();
@@ -417,6 +447,11 @@ class TtsController with ChangeNotifier implements Disposable {
 
   Future<void> skipToNextParagraph() async {
     if (_segments.isEmpty) return;
+    if (_state != TtsState.playing) {
+      // Paused or stopped: move without speaking, so the state stays true.
+      if (_segmentIndex < _segments.length - 1) _moveTo(_segmentIndex + 1);
+      return;
+    }
     _segmentIndex++;
     if (_segmentIndex >= _segments.length) {
       await _handleChapterEnd();
@@ -427,10 +462,22 @@ class TtsController with ChangeNotifier implements Disposable {
 
   Future<void> skipToPreviousParagraph() async {
     if (_segments.isEmpty) return;
+    if (_state != TtsState.playing) {
+      if (_segmentIndex > 0) _moveTo(_segmentIndex - 1);
+      return;
+    }
     if (_segmentIndex > 0) {
       _segmentIndex--;
     }
     await _speakCurrentSegment();
+  }
+
+  void _moveTo(int segmentIndex) {
+    _segmentIndex = segmentIndex;
+    _currentParagraphIndex = _segments[segmentIndex].$1;
+    _wordStart = 0;
+    _wordEnd = 0;
+    notifyListeners();
   }
 
   Future<void> togglePlayPause({int? fromParagraph}) async {
