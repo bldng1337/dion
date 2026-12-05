@@ -20,21 +20,24 @@ class Loadable extends StatefulWidget {
 }
 
 class _LoadableState extends State<Loadable> {
+  bool _busy = false;
   bool _loading = false;
   @override
   Widget build(BuildContext context) {
     if (_loading) {
       return widget.loading ?? const Center(child: CircularProgressIndicator());
     }
-    return widget.builder(context, widget.child ?? nil, (future) {
+    final child = widget.builder(context, widget.child ?? nil, (future) {
       if (future is! Future) {
         return;
       }
-      _loading = true;
+      // The action has already started by the time it gets here, so further
+      // taps are blocked right away; the loading widget only shows later.
+      setState(() => _busy = true);
       Future.delayed(100.milliseconds).then((_) {
         //Delay rerendering to prevent flickering on short loading times
-        if (!mounted) return;
-        setState(() {});
+        if (!mounted || !_busy) return;
+        setState(() => _loading = true);
       });
       future
           .catchError((e, stackTrace) {
@@ -48,9 +51,11 @@ class _LoadableState extends State<Loadable> {
           .then((_) {
             if (!mounted) return;
             setState(() {
+              _busy = false;
               _loading = false;
             });
           });
     });
+    return IgnorePointer(ignoring: _busy, child: child);
   }
 }
