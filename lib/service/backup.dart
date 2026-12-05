@@ -46,13 +46,68 @@ List<dynamic> _readJsonList(Archive archive, String name) =>
 // preference-backed Setting and registers it in preferenceCollection.
 void _ensureSettingsBuilt() => settings.toString();
 
-Future<void> applyBackup(Archive archive) async {
+const _supportedArchiveVersions = {1, 2, 3};
+
+int _archiveVersion(Archive archive) {
+  final version = _readJsonMap(archive, 'dionmeta.json')['version'];
+  if (version is! int || !_supportedArchiveVersions.contains(version)) {
+    throw FormatException(
+      'Unsupported backup version $version, '
+      'it was likely made by a newer version of dion',
+    );
+  }
+  return version;
+}
+
+/// The parts of a dion backup that change which extensions run and what they
+/// may do, so the user can accept or skip them apart from the rest.
+class DionBackupInfo {
+  /// Repositories the backup would add to the current list.
+  final List<String> newRepositories;
+
+  /// How many extensions the backup carries settings for (enabled, searched,
+  /// auto-add rules).
+  final int extensionSettings;
+
+  const DionBackupInfo({
+    required this.newRepositories,
+    required this.extensionSettings,
+  });
+}
+
+DionBackupInfo inspectBackup(Archive archive) {
+  if (_archiveVersion(archive) < 3) {
+    return const DionBackupInfo(newRepositories: [], extensionSettings: 0);
+  }
+  _ensureSettingsBuilt();
+  final repositories = settings.extension.repositories;
+  final raw = _readJsonMap(
+    archive,
+    'settingsdata.json',
+  )[repositories.metadata.id];
+  final current = repositories.value.toSet();
+  return DionBackupInfo(
+    newRepositories: raw is String
+        ? repositories.metadata
+              .parse(raw)
+              .where((repository) => !current.contains(repository))
+              .toList()
+        : const [],
+    extensionSettings: _readJsonList(archive, 'extensiondata.json').length,
+  );
+}
+
+Future<void> applyBackup(
+  Archive archive, {
+  bool restoreRepositories = true,
+  bool restoreExtensionSettings = true,
+}) async {
   final db = locate<Database>();
-  final meta = _readJsonMap(archive, 'dionmeta.json');
+  final version = _archiveVersion(archive);
   final categoriesByName = {
     for (final category in await db.getCategories()) category.name: category,
   };
-  switch (meta['version'] as int) {
+  switch (version) {
     case 1:
       await _restoreEntries(archive, db, categoriesByName);
     case 2:
@@ -64,12 +119,14 @@ Future<void> applyBackup(Archive archive) async {
       await _restoreCategories(archive, db, categoriesByName);
       await _restoreEntries(archive, db, categoriesByName);
       await _restoreActivities(archive, db);
-      await _restoreExtensions(archive, db);
+      if (restoreExtensionSettings) await _restoreExtensions(archive, db);
       _ensureSettingsBuilt();
-      await _restoreSettings(archive);
-    default:
-      logger.w('Unknown backup version: ${meta['version']}');
-      return;
+      await _restoreSettings(
+        archive,
+        skip: {
+          if (!restoreRepositories) settings.extension.repositories.metadata.id,
+        },
+      );
   }
 }
 
@@ -164,7 +221,10 @@ Future<void> _restoreExtensions(Archive archive, Database db) async {
   }
 }
 
-Future<void> _restoreSettings(Archive archive) async {
+Future<void> _restoreSettings(
+  Archive archive, {
+  Set<String> skip = const {},
+}) async {
   final data = _readJsonMap(archive, 'settingsdata.json');
   final settingsById = {
     for (final setting in preferenceCollection.settings)
@@ -172,7 +232,7 @@ Future<void> _restoreSettings(Archive archive) async {
   };
   for (final MapEntry(:key, :value) in data.entries) {
     final setting = settingsById[key];
-    if (setting == null) continue;
+    if (setting == null || skip.contains(key)) continue;
     final parsed = setting.metadata.parse(value as String);
     if (parsed != null) setting.value = parsed;
   }

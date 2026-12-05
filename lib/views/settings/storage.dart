@@ -111,8 +111,10 @@ class Storage extends StatelessWidget {
                     try {
                       final result = await importBackup(
                         await file.readAsBytes(),
+                        confirm: (info) =>
+                            _confirmDionRestore(context, file.name, info),
                       );
-                      if (result.app == 'dion') continue;
+                      if (result == null) continue;
                       showToast(
                         result.summary,
                         result.skipped.isEmpty &&
@@ -792,4 +794,49 @@ class _BackupStatusState extends State<_BackupStatus>
       },
     );
   }
+}
+
+Future<({bool repositories, bool extensionSettings})?> _confirmDionRestore(
+  BuildContext context,
+  String fileName,
+  DionBackupInfo info,
+) async {
+  if (!context.mounted) return null;
+  final restore = await showConfirmDialog(
+    context,
+    title: 'Restore Backup',
+    message:
+        'Restoring $fileName adds its library, categories and activity, '
+        'and replaces your current settings with the ones it contains.',
+    confirmLabel: 'Restore',
+  );
+  if (!restore) return null;
+  var repositories = false;
+  if (info.newRepositories.isNotEmpty && context.mounted) {
+    repositories = await showConfirmDialog(
+      context,
+      title: 'Add Repositories',
+      message:
+          'The backup adds these extension repositories:\n\n'
+          '${info.newRepositories.join('\n')}\n\n'
+          'Extensions from them can be installed and updated. '
+          'Only add them if you trust them.',
+      confirmLabel: 'Add',
+      cancelLabel: 'Skip',
+    );
+  }
+  var extensionSettings = false;
+  if (info.extensionSettings > 0 && context.mounted) {
+    extensionSettings = await showConfirmDialog(
+      context,
+      title: 'Restore Extension Settings',
+      message:
+          'The backup has settings for ${info.extensionSettings} '
+          'extensions: whether they are enabled and searched, and their '
+          'auto-add rules.',
+      confirmLabel: 'Restore',
+      cancelLabel: 'Skip',
+    );
+  }
+  return (repositories: repositories, extensionSettings: extensionSettings);
 }

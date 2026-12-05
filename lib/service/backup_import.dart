@@ -43,6 +43,7 @@ class BackupImportResult {
   });
 
   String get summary {
+    if (app == 'dion') return 'Restored dion backup';
     final parts = [
       if (added > 0) '$added added',
       if (merged > 0) '$merged merged',
@@ -56,9 +57,21 @@ class BackupImportResult {
   }
 }
 
+/// Which optional parts of a dion backup to restore, or `null` to cancel.
+typedef DionRestoreConfirmation =
+    Future<({bool repositories, bool extensionSettings})?> Function(
+      DionBackupInfo info,
+    );
+
 /// Restores a dion backup or imports one from Mihon, Aniyomi, Tsundoku or
 /// LNReader, telling them apart by content rather than file name.
-Future<BackupImportResult> importBackup(Uint8List bytes) async {
+///
+/// A dion backup replaces settings, so it is only restored once [confirm]
+/// agrees. Returns `null` when it did not.
+Future<BackupImportResult?> importBackup(
+  Uint8List bytes, {
+  required DionRestoreConfirmation confirm,
+}) async {
   if (isGzip(bytes)) return importForeignBackup(parseTachiyomiBackup(bytes));
   final Archive archive;
   try {
@@ -68,7 +81,13 @@ Future<BackupImportResult> importBackup(Uint8List bytes) async {
     return importForeignBackup(parseTachiyomiBackup(bytes));
   }
   if (archive.findFile('dionmeta.json') != null) {
-    await applyBackup(archive);
+    final choice = await confirm(inspectBackup(archive));
+    if (choice == null) return null;
+    await applyBackup(
+      archive,
+      restoreRepositories: choice.repositories,
+      restoreExtensionSettings: choice.extensionSettings,
+    );
     return const BackupImportResult(app: 'dion');
   }
   if (isLnReaderBackup(archive)) {
