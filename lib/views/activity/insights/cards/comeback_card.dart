@@ -36,7 +36,7 @@ class ComebackCard extends InsightCard<ComebackData> {
     final daysByUid = <String, Set<DateTime>>{};
     final entryByUid = <String, Entry>{};
     for (final activity in context.activities) {
-      final uid = activity.entry.id.uid;
+      final uid = activity.entry.key;
       daysByUid
           .putIfAbsent(uid, () => {})
           .add(InsightContext.dayKeyOf(activity.time));

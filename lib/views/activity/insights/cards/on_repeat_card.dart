@@ -40,7 +40,7 @@ class OnRepeatCard extends InsightCard<OnRepeatData> {
     final entryByUid = <String, Entry>{};
     var total = Duration.zero;
     for (final activity in context.activitiesSince(since)) {
-      final uid = activity.entry.id.uid;
+      final uid = activity.entry.key;
       durationByUid[uid] =
           (durationByUid[uid] ?? Duration.zero) + activity.duration;
       sessionsByUid[uid] = (sessionsByUid[uid] ?? 0) + 1;

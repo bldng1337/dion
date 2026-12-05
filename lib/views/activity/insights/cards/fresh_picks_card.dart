@@ -41,7 +41,7 @@ class FreshPicksCard extends InsightCard<FreshPicksData> {
     final entryByUid = <String, Entry>{};
     final durationByUid = <String, Duration>{};
     for (final activity in context.activities) {
-      final uid = activity.entry.id.uid;
+      final uid = activity.entry.key;
       firstSeen.putIfAbsent(uid, () => activity.time);
       entryByUid[uid] ??= context.entryFor(activity);
       durationByUid[uid] =

@@ -42,7 +42,7 @@ class DaysAsCoversCard extends InsightCard<DaysAsCoversData> {
     for (final activity in context.activities) {
       final day = InsightContext.dayKeyOf(activity.time);
       if (!days.contains(day)) continue;
-      final uid = activity.entry.id.uid;
+      final uid = activity.entry.key;
       final perUid = totals.putIfAbsent(day, () => {});
       perUid[uid] = (perUid[uid] ?? Duration.zero) + activity.duration;
       entryByUid[uid] ??= context.entryFor(activity);

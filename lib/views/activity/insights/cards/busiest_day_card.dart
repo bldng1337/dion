@@ -43,7 +43,7 @@ class BusiestDayCard extends InsightCard<BusiestDayData> {
       final day = InsightContext.dayKeyOf(activity.time);
       byDay[day] = (byDay[day] ?? Duration.zero) + activity.duration;
       final perUid = byDayByUid.putIfAbsent(day, () => {});
-      final uid = activity.entry.id.uid;
+      final uid = activity.entry.key;
       perUid[uid] = (perUid[uid] ?? Duration.zero) + activity.duration;
       entryByUid[uid] ??= context.entryFor(activity);
     }
