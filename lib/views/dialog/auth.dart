@@ -618,7 +618,18 @@ class _CookieAuthDialogState extends State<CookieAuthDialog> {
         return;
       }
 
-      Navigator.of(context).pop(rust.AuthCreds.cookies(cookies: cookies));
+      // The page also loads for visitors who are not signed in, and sites set
+      // consent or CSRF cookies before login; only a jar that signs in counts.
+      final creds = rust.AuthCreds.cookies(cookies: cookies);
+      if (await widget.account.validate(creds) == null) {
+        safeSetState(() {
+          _error = 'Not signed in yet.';
+          _processing = false;
+        });
+        return;
+      }
+      if (!mounted) return;
+      Navigator.of(context).pop(creds);
     } catch (e) {
       if (!mounted) return;
       setState(() {

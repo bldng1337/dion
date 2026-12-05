@@ -93,6 +93,19 @@ class Account extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Validates [creds] against a candidate account, so a failed validation
+  /// does not clobber the previously working credentials in memory.
+  Future<rust.Account?> validate(rust.AuthCreds creds) {
+    final candidate = rust.Account(
+      auth: data.auth,
+      domain: data.domain,
+      cover: data.cover,
+      creds: creds,
+      userName: data.userName,
+    );
+    return _proxy.validate(account: candidate);
+  }
+
   Future<void> auth() async {
     final result = await showDialog<rust.AuthCreds?>(
       context: navigatorKey.currentContext!,
@@ -101,17 +114,7 @@ class Account extends ChangeNotifier {
     if (result == null) {
       throw Exception('Authentication cancelled');
     }
-    // Validate against a candidate before committing, so a failed validation
-    // does not clobber the previously working credentials in memory.
-    final candidate = rust.Account(
-      auth: data.auth,
-      domain: data.domain,
-      cover: data.cover,
-      creds: result,
-      userName: data.userName,
-    );
-
-    final res = await _proxy.validate(account: candidate);
+    final res = await validate(result);
     if (res == null) {
       throw Exception('Invalid credentials');
     }
