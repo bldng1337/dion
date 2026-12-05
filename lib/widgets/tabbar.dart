@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:awesome_extensions/awesome_extensions.dart';
 import 'package:dionysos/utils/theme.dart';
 import 'package:flutter/material.dart';
@@ -68,16 +70,22 @@ class _MaterialTabBarState extends State<MaterialTabBar>
     super.initState();
   }
 
-  void createController() {
-    controller = TabController(length: tabcount, vsync: this);
+  void createController({int initialIndex = 0}) {
+    controller = TabController(
+      length: tabcount,
+      vsync: this,
+      initialIndex: initialIndex,
+    );
   }
 
   @override
   void didUpdateWidget(MaterialTabBar oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (controller.length != tabcount) {
+      // Keeps the selected tab while it still exists.
+      final index = math.max(0, math.min(controller.index, tabcount - 1));
       controller.dispose();
-      createController();
+      createController(initialIndex: index);
     }
   }
 
