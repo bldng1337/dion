@@ -11,19 +11,37 @@ import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/container/badge.dart';
 import 'package:dionysos/widgets/container/listtile.dart';
 import 'package:dionysos/widgets/dialog.dart';
+import 'package:dionysos/widgets/errordisplay.dart';
 import 'package:dionysos/widgets/progress.dart';
 import 'package:dionysos/widgets/scaffold.dart';
 import 'package:dionysos/widgets/settings/setting_title.dart';
 import 'package:flutter/material.dart';
 
-class DevicesSettings extends StatefulWidget {
+class DevicesSettings extends StatelessWidget {
   const DevicesSettings({super.key});
 
   @override
-  State<DevicesSettings> createState() => _DevicesSettingsState();
+  Widget build(BuildContext context) {
+    if (has<LanSyncService>()) return const _Devices();
+    return NavScaff(
+      title: const Text('Devices'),
+      child: ErrorDisplay(
+        e: LanSyncService.initError ?? 'LAN sync is not running',
+        message: 'LAN sync failed to start',
+        logError: false,
+      ),
+    );
+  }
 }
 
-class _DevicesSettingsState extends State<DevicesSettings> {
+class _Devices extends StatefulWidget {
+  const _Devices();
+
+  @override
+  State<_Devices> createState() => _DevicesSettingsState();
+}
+
+class _DevicesSettingsState extends State<_Devices> {
   late final LanSyncService _service;
   // Per-device in-flight operations, keyed by deviceId, to show spinners and
   // prevent duplicate concurrent actions.

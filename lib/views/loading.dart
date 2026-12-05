@@ -16,6 +16,7 @@ import 'package:dionysos/service/periodic_service.dart';
 import 'package:dionysos/service/player.dart';
 import 'package:dionysos/service/rating.dart';
 import 'package:dionysos/service/task.dart';
+import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/restart.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/utils/update.dart';
@@ -76,7 +77,12 @@ class LoadingView extends StatelessWidget {
         (
           'LAN sync',
           () async {
-            await LanSyncService.ensureInitialized();
+            try {
+              await LanSyncService.ensureInitialized();
+            } catch (e, stack) {
+              LanSyncService.initError = e;
+              logger.e('LAN sync failed to start', error: e, stackTrace: stack);
+            }
             registerPairingDialog();
           },
         ),

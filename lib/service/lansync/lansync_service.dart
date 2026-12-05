@@ -43,6 +43,10 @@ class LanSyncService extends ChangeNotifier {
 
   LanSyncService();
 
+  /// Why the service failed to start, if it did. LAN sync is optional, so a
+  /// failure must not keep the app from opening.
+  static Object? initError;
+
   static Future<void> ensureInitialized() async {
     final svc = LanSyncService();
     await svc._init();

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:basic_utils/basic_utils.dart';
 import 'package:dionysos/service/lansync/protocol.dart';
+import 'package:dionysos/utils/log.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:uuid/uuid.dart';
 
@@ -52,22 +53,11 @@ class DeviceIdentity {
     String? defaultName,
   }) async {
     final s = storage ?? const FlutterSecureStorage();
-    final existingCert = await s.read(key: _kCertKey);
-    if (existingCert != null) {
-      final id = await s.read(key: _kIdKey) ?? const Uuid().v4();
-      final name =
-          await s.read(key: _kNameKey) ?? defaultName ?? _defaultName();
-      final priv = (await s.read(key: _kPrivKeyKey))!;
-      return DeviceIdentity(
-        deviceId: id,
-        name: name,
-        certPem: existingCert,
-        privateKeyPem: priv,
-        fingerprint: fingerprintOf(existingCert),
-      );
-    }
+    final existing = await _load(s, defaultName);
+    if (existing != null) return existing;
 
-    // First run: generate a fresh self-signed identity.
+    // First run, or a stored identity that is incomplete or unreadable:
+    // generate a fresh self-signed one. Paired devices have to pair again.
     final pair = CryptoUtils.generateRSAKeyPair();
     final priv = pair.privateKey as RSAPrivateKey;
     final pub = pair.publicKey as RSAPublicKey;
@@ -78,10 +68,11 @@ class DeviceIdentity {
     final certPem = X509Utils.generateSelfSignedCertificate(priv, csr, 3650);
     final privPem = CryptoUtils.encodeRSAPrivateKeyToPem(priv);
 
+    // The certificate marks an identity as present, so it is written last.
     await s.write(key: _kIdKey, value: id);
     await s.write(key: _kNameKey, value: name);
-    await s.write(key: _kCertKey, value: certPem);
     await s.write(key: _kPrivKeyKey, value: privPem);
+    await s.write(key: _kCertKey, value: certPem);
 
     return DeviceIdentity(
       deviceId: id,
@@ -90,6 +81,35 @@ class DeviceIdentity {
       privateKeyPem: privPem,
       fingerprint: fingerprintOf(certPem),
     );
+  }
+
+  static Future<DeviceIdentity?> _load(
+    FlutterSecureStorage s,
+    String? defaultName,
+  ) async {
+    try {
+      final cert = await s.read(key: _kCertKey);
+      final priv = await s.read(key: _kPrivKeyKey);
+      if (cert == null || priv == null) return null;
+      CryptoUtils.rsaPrivateKeyFromPem(priv);
+      final id = await s.read(key: _kIdKey) ?? const Uuid().v4();
+      final name =
+          await s.read(key: _kNameKey) ?? defaultName ?? _defaultName();
+      return DeviceIdentity(
+        deviceId: id,
+        name: name,
+        certPem: cert,
+        privateKeyPem: priv,
+        fingerprint: fingerprintOf(cert),
+      );
+    } catch (e, stack) {
+      logger.w(
+        'Stored device identity is unreadable, creating a new one',
+        error: e,
+        stackTrace: stack,
+      );
+      return null;
+    }
   }
 
   static Future<void> saveName(
