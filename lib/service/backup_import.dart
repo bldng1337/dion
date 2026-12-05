@@ -43,7 +43,11 @@ class BackupImportResult {
   });
 
   String get summary {
-    if (app == 'dion') return 'Restored dion backup';
+    if (app == 'dion') {
+      return skipped.isEmpty
+          ? 'Restored dion backup'
+          : 'Restored dion backup, ${skipped.length} skipped';
+    }
     final parts = [
       if (added > 0) '$added added',
       if (merged > 0) '$merged merged',
@@ -83,12 +87,12 @@ Future<BackupImportResult?> importBackup(
   if (archive.findFile('dionmeta.json') != null) {
     final choice = await confirm(inspectBackup(archive));
     if (choice == null) return null;
-    await applyBackup(
+    final skipped = await applyBackup(
       archive,
       restoreRepositories: choice.repositories,
       restoreExtensionSettings: choice.extensionSettings,
     );
-    return const BackupImportResult(app: 'dion');
+    return BackupImportResult(app: 'dion', skipped: skipped);
   }
   if (isLnReaderBackup(archive)) {
     return importForeignBackup(parseLnReaderBackup(archive));

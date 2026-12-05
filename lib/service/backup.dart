@@ -97,57 +97,108 @@ DionBackupInfo inspectBackup(Archive archive) {
   );
 }
 
-Future<void> applyBackup(
+const _archiveFiles = {
+  1: ['entrydata.json'],
+  2: ['entrydata.json', 'activitydata.json'],
+  3: [
+    'categorydata.json',
+    'entrydata.json',
+    'activitydata.json',
+    'extensiondata.json',
+    'settingsdata.json',
+  ],
+};
+
+/// Restores a dion backup and returns what was skipped. A row that fails to
+/// restore is skipped and reported, so it cannot abort the rest halfway.
+Future<List<String>> applyBackup(
   Archive archive, {
   bool restoreRepositories = true,
   bool restoreExtensionSettings = true,
 }) async {
   final db = locate<Database>();
   final version = _archiveVersion(archive);
+  // Checked up front so a truncated archive changes nothing.
+  for (final name in _archiveFiles[version]!) {
+    _requireFile(archive, name);
+  }
+  final skipped = <String>[];
   final categoriesByName = {
     for (final category in await db.getCategories()) category.name: category,
   };
   switch (version) {
     case 1:
-      await _restoreEntries(archive, db, categoriesByName);
+      await _restoreEntries(archive, db, categoriesByName, skipped);
     case 2:
       // V2 backups carry no category definitions; entry-referenced names are
       // recreated instead of being silently dropped.
-      await _restoreEntries(archive, db, categoriesByName);
-      await _restoreActivities(archive, db);
+      await _restoreEntries(archive, db, categoriesByName, skipped);
+      await _restoreActivities(archive, db, skipped);
     case 3:
-      await _restoreCategories(archive, db, categoriesByName);
-      await _restoreEntries(archive, db, categoriesByName);
-      await _restoreActivities(archive, db);
-      if (restoreExtensionSettings) await _restoreExtensions(archive, db);
+      await _restoreCategories(archive, db, categoriesByName, skipped);
+      await _restoreEntries(archive, db, categoriesByName, skipped);
+      await _restoreActivities(archive, db, skipped);
+      if (restoreExtensionSettings) {
+        await _restoreExtensions(archive, db, skipped);
+      }
       _ensureSettingsBuilt();
       await _restoreSettings(
         archive,
+        skipped,
         skip: {
           if (!restoreRepositories) settings.extension.repositories.metadata.id,
         },
       );
   }
+  return skipped;
+}
+
+Future<void> _restoreRow(
+  List<String> skipped,
+  String what,
+  Future<void> Function() restore,
+) async {
+  try {
+    await restore();
+  } catch (e, stack) {
+    logger.e('Skipping $what from backup', error: e, stackTrace: stack);
+    skipped.add('$what: $e');
+  }
+}
+
+String _entryLabel(Object? raw) {
+  if (raw is Map && raw['entry'] is Map) {
+    final entry = raw['entry'] as Map;
+    final titles = entry['titles'];
+    final title =
+        entry['title'] ??
+        (titles is List && titles.isNotEmpty ? titles.first : null);
+    if (title is String) return title;
+  }
+  return 'an entry';
 }
 
 Future<void> _restoreCategories(
   Archive archive,
   Database db,
   Map<String, Category> categoriesByName,
+  List<String> skipped,
 ) async {
   for (final raw in _readJsonList(archive, 'categorydata.json')) {
-    final json = Map<String, dynamic>.from(raw as Map);
-    json['id'] = DBRecord.fromJson(json['id'] as Map<String, dynamic>);
-    final category = Category.fromJson(json);
-    final existing = categoriesByName[category.name];
-    if (existing == null) {
-      await db.updateCategory(category);
-      categoriesByName[category.name] = category;
-    } else if (existing.index != category.index) {
-      final updated = existing.copyWith(index: category.index);
-      await db.updateCategory(updated);
-      categoriesByName[category.name] = updated;
-    }
+    await _restoreRow(skipped, 'a category', () async {
+      final json = Map<String, dynamic>.from(raw as Map);
+      json['id'] = DBRecord.fromJson(json['id'] as Map<String, dynamic>);
+      final category = Category.fromJson(json);
+      final existing = categoriesByName[category.name];
+      if (existing == null) {
+        await db.updateCategory(category);
+        categoriesByName[category.name] = category;
+      } else if (existing.index != category.index) {
+        final updated = existing.copyWith(index: category.index);
+        await db.updateCategory(updated);
+        categoriesByName[category.name] = updated;
+      }
+    });
   }
 }
 
@@ -188,41 +239,67 @@ Future<void> _restoreEntries(
   Archive archive,
   Database db,
   Map<String, Category> categoriesByName,
+  List<String> skipped,
 ) async {
   for (final raw in _readJsonList(archive, 'entrydata.json')) {
-    final entry = Map<String, dynamic>.from(raw as Map);
-    // Archives written before the runtime update kept raw source timestamp strings repair them to the ISO form the runtime now strict-parses.
-    repairLegacyTimestamps(entry);
-    entry['categories'] = await _resolveEntryCategories(
-      db,
-      entry['categories'],
-      categoriesByName,
+    await _restoreRow(
+      skipped,
+      _entryLabel(raw),
+      () => _restoreEntry(raw, db, categoriesByName),
     );
-    final entryData = await EntrySaved.fromJson(entry);
-    // fromJson marks the scope as persisted, so updateEntry would not report
-    // the restored entry as added.
-    await db.addEntry(entryData);
   }
 }
 
-Future<void> _restoreActivities(Archive archive, Database db) async {
+Future<void> _restoreEntry(
+  Object? raw,
+  Database db,
+  Map<String, Category> categoriesByName,
+) async {
+  final entry = Map<String, dynamic>.from(raw! as Map);
+  // Archives written before the runtime update kept raw source timestamp strings repair them to the ISO form the runtime now strict-parses.
+  repairLegacyTimestamps(entry);
+  entry['categories'] = await _resolveEntryCategories(
+    db,
+    entry['categories'],
+    categoriesByName,
+  );
+  final entryData = await EntrySaved.fromJson(entry);
+  // fromJson marks the scope as persisted, so updateEntry would not report
+  // the restored entry as added.
+  await db.addEntry(entryData);
+}
+
+Future<void> _restoreActivities(
+  Archive archive,
+  Database db,
+  List<String> skipped,
+) async {
   for (final raw in _readJsonList(archive, 'activitydata.json')) {
-    final activity = Map<String, dynamic>.from(raw as Map);
-    activity['time'] = DateTime.parse(activity['time'] as String);
-    await db.addActivity(Activity.fromJson(activity));
+    await _restoreRow(skipped, 'an activity', () async {
+      final activity = Map<String, dynamic>.from(raw as Map);
+      activity['time'] = DateTime.parse(activity['time'] as String);
+      await db.addActivity(Activity.fromJson(activity));
+    });
   }
 }
 
-Future<void> _restoreExtensions(Archive archive, Database db) async {
+Future<void> _restoreExtensions(
+  Archive archive,
+  Database db,
+  List<String> skipped,
+) async {
   for (final raw in _readJsonList(archive, 'extensiondata.json')) {
-    final json = Map<String, dynamic>.from(raw as Map);
-    json['id'] = DBRecord.fromJson(json['id'] as Map<String, dynamic>);
-    await db.setExtensionMetaData(ExtensionMetaData.fromJson(json));
+    await _restoreRow(skipped, 'extension settings', () async {
+      final json = Map<String, dynamic>.from(raw as Map);
+      json['id'] = DBRecord.fromJson(json['id'] as Map<String, dynamic>);
+      await db.setExtensionMetaData(ExtensionMetaData.fromJson(json));
+    });
   }
 }
 
 Future<void> _restoreSettings(
-  Archive archive, {
+  Archive archive,
+  List<String> skipped, {
   Set<String> skip = const {},
 }) async {
   final data = _readJsonMap(archive, 'settingsdata.json');
@@ -233,8 +310,10 @@ Future<void> _restoreSettings(
   for (final MapEntry(:key, :value) in data.entries) {
     final setting = settingsById[key];
     if (setting == null || skip.contains(key)) continue;
-    final parsed = setting.metadata.parse(value as String);
-    if (parsed != null) setting.value = parsed;
+    await _restoreRow(skipped, 'setting $key', () async {
+      final parsed = setting.metadata.parse(value as String);
+      if (parsed != null) setting.value = parsed;
+    });
   }
 }
 
