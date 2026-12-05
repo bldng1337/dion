@@ -379,7 +379,7 @@ class _ExtensionListState extends State<ExtensionList>
                                         // for new permissions.
                                         onPressed: () async {
                                           final installed =
-                                              await installExtensionWithConsent(
+                                              await _installReportingFailure(
                                                 context,
                                                 extension: update,
                                                 installed: ext,
@@ -883,7 +883,7 @@ class RemoteExtensionTile extends StatelessWidget {
                   tooltip: 'Install',
                   icon: const Icon(Icons.download),
                   onPressed: () async {
-                    if (await installExtensionWithConsent(
+                    if (await _installReportingFailure(
                       context,
                       extension: extension,
                     )) {
@@ -896,7 +896,7 @@ class RemoteExtensionTile extends StatelessWidget {
                   tooltip: 'Update',
                   icon: const Icon(Icons.update),
                   onPressed: () async {
-                    if (await installExtensionWithConsent(
+                    if (await _installReportingFailure(
                       context,
                       extension: extension,
                       installed: installed,
@@ -953,6 +953,32 @@ class _AddRepositoryDialogState extends State<_AddRepositoryDialog>
         ),
       ],
     );
+  }
+}
+
+Future<bool> _installReportingFailure(
+  BuildContext context, {
+  required src.RemoteExtension extension,
+  src.Extension? installed,
+}) async {
+  try {
+    return await installExtensionWithConsent(
+      context,
+      extension: extension,
+      installed: installed,
+    );
+  } catch (e, stack) {
+    logger.e(
+      'Failed to install extension ${extension.id}',
+      error: e,
+      stackTrace: stack,
+    );
+    showToast(
+      "Failed to ${installed == null ? 'install' : 'update'} "
+      "'${extension.name}'",
+      src.ToastKind.error,
+    );
+    return false;
   }
 }
 
