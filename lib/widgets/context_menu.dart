@@ -205,15 +205,18 @@ class ContextMenuState extends State<ContextMenu> with StateDisposeScopeMixin {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.active) return widget.child;
+    final active = widget.active;
+    final longPress = active && isMobilePlatform;
+    // The same wrappers whether active or not: returning the bare child when
+    // inactive would remount the whole subtree each time [active] flips.
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
-      onSecondaryTapUp: _onSecondaryTapUp,
-      onTap: _onTap,
-      onLongPress: isMobilePlatform ? _onLongPress : null,
-      onLongPressStart: isMobilePlatform ? _onLongPressStart : null,
+      onSecondaryTapUp: active ? _onSecondaryTapUp : null,
+      onTap: active ? _onTap : null,
+      onLongPress: longPress ? _onLongPress : null,
+      onLongPressStart: longPress ? _onLongPressStart : null,
       child: AbsorbPointer(
-        absorbing: _contextMenuController.isShown,
+        absorbing: active && _contextMenuController.isShown,
         child: widget.child,
       ),
     );
