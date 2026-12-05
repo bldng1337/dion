@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  check:
+    name: Analyze and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter SDK
+        uses: subosito/flutter-action@44ac965b96f18d999802d4b807e3256d5a3f9fa1 # 2.16.0
+        with:
+          channel: "stable"
+          cache: true
+      - run: flutter pub get
+      # Infos stay non-fatal while the material/cupertino imports wait on the
+      # move to material_ui and cupertino_ui; warnings and errors fail the job.
+      - run: flutter analyze --no-fatal-infos
+      # The tests under test/ run on the host and need no device or native
+      # runtime; integration_test/ needs a device and is not run here.
+      - run: flutter test test/
