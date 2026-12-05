@@ -27,24 +27,18 @@ class SettingDropdown<T> extends StatelessWidget {
         .map((e) => DionDropdownItem<T>(label: e.name, value: e.value))
         .toList();
 
-    // Handle invalid current value
-    if (!items.any((item) => item.value == setting.value)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        try {
-          setting.value = setting.metadata.values.first.value;
-        } catch (_) {}
-      });
-    }
-
     return ListenableBuilder(
       listenable: setting,
       builder: (context, child) {
+        // A value the options do not know (e.g. from a newer version) is
+        // shown as no selection; viewing the setting must not overwrite it.
+        final value = setting.value;
         final tile = _SettingDropdownTile<T>(
           title: title,
           description: description,
           icon: icon,
           items: items,
-          value: setting.value,
+          value: items.any((item) => item.value == value) ? value : null,
           onChanged: (value) {
             if (value == null) {
               try {
@@ -70,7 +64,7 @@ class _SettingDropdownTile<T> extends StatelessWidget {
   final String? description;
   final IconData? icon;
   final List<DionDropdownItem<T>> items;
-  final T value;
+  final T? value;
   final ValueChanged<T?> onChanged;
 
   const _SettingDropdownTile({
