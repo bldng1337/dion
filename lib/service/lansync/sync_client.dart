@@ -160,22 +160,22 @@ class LanSyncClient {
         responderNonce: peerNonce,
       );
       final accepted = await onPrompt(peerInfo, peerFp!, sas);
-      // 4. confirm sign the sessionId to prove continued possession.
-      final confirmSig = signPayload(
-        _identity.privateKeyPem,
-        Uint8List.fromList(utf8.encode(sessionId)),
-      );
       if (!accepted) {
         // Still inform B so it can discard the session.
-        await _sendConfirm(
-          client,
-          peer.httpUrl,
-          sessionId,
-          false,
-          signature: confirmSig,
-        );
+        await _sendConfirm(client, peer.httpUrl, sessionId, false);
         return null;
       }
+      // 4. confirm: sign the acceptance to prove continued possession.
+      final confirmSig = signPayload(
+        _identity.privateKeyPem,
+        canonicalPairingConfirmTbs(
+          sessionId: sessionId,
+          initiatorFingerprint: _identity.fingerprint,
+          responderFingerprint: peerFp!,
+          initiatorNonce: nonce,
+          responderNonce: peerNonce,
+        ),
+      );
       final result = await _sendConfirm(
         client,
         peer.httpUrl,

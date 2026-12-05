@@ -179,9 +179,9 @@ class PairRevealMessage {
 
 /// Body of the [/pair/confirm] request (A => B).
 ///
-/// [signature] is the initiator's RSA signature over the UTF-8 bytes of
-/// [sessionId], proving continued possession of the private key for the cert
-/// bound to the pairing session.
+/// When [accept] is set, [signature] is the initiator's RSA signature over
+/// `canonicalPairingConfirmTbs`, proving continued possession of the private
+/// key for the cert bound to the pairing session. A decline carries none.
 class PairConfirmMessage {
   final String sessionId;
   final bool accept;

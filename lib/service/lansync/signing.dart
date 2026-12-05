@@ -16,6 +16,31 @@ Uint8List canonicalPairingTbs(DeviceInfo info, String commitment) {
   );
 }
 
+/// What the initiator signs to accept a pairing: domain separated and bound
+/// to the session, both identities and both nonces, so the signature cannot
+/// be replayed as any other message or for another session.
+Uint8List canonicalPairingConfirmTbs({
+  required String sessionId,
+  required String initiatorFingerprint,
+  required String responderFingerprint,
+  required Uint8List initiatorNonce,
+  required Uint8List responderNonce,
+}) {
+  return Uint8List.fromList(
+    utf8.encode(
+      jsonEncode({
+        'context': 'dion-pair-confirm-v1',
+        'sessionId': sessionId,
+        'initiator': initiatorFingerprint,
+        'responder': responderFingerprint,
+        'initiatorNonce': base64.encode(initiatorNonce),
+        'responderNonce': base64.encode(responderNonce),
+        'accept': true,
+      }),
+    ),
+  );
+}
+
 String signPayload(String privateKeyPem, Uint8List data) {
   final key = CryptoUtils.rsaPrivateKeyFromPem(privateKeyPem);
   final sig = CryptoUtils.rsaSign(key, data);

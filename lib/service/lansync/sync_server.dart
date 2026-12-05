@@ -539,14 +539,29 @@ class LanSyncServer {
       );
       return;
     }
+    if (!msg.accept) {
+      // Declined by the initiator: the local prompt is moot.
+      session.dismiss();
+      await _respond(
+        req,
+        HttpStatus.ok,
+        const PairConfirmResult(paired: false, error: 'declined').toJson(),
+        version: dionSyncProtocolVersion,
+      );
+      return;
+    }
     // The confirmer must prove continued possession of the private key for the
-    // cert bound to this session, by signing the sessionId.
+    // cert bound to this session, by signing its acceptance of this session.
+    final tbs = canonicalPairingConfirmTbs(
+      sessionId: msg.sessionId,
+      initiatorFingerprint: session.peerFingerprint,
+      responderFingerprint: _identity.fingerprint,
+      initiatorNonce: session.initiatorNonce!,
+      responderNonce: session.responderNonce,
+    );
     if (msg.signature == null ||
-        !verifyPayload(
-          session.peerInfo.certPem,
-          Uint8List.fromList(utf8.encode(msg.sessionId)),
-          msg.signature!,
-        )) {
+        !verifyPayload(session.peerInfo.certPem, tbs, msg.signature!)) {
+      session.dismiss();
       await _respond(
         req,
         HttpStatus.forbidden,
@@ -555,13 +570,11 @@ class LanSyncServer {
       );
       return;
     }
-    final accepted =
-        msg.accept &&
-        await session.decision.future.timeout(
-          session.expires.difference(DateTime.now()),
-          onTimeout: () => false,
-        );
-    // Declined by the initiator or timed out: the local prompt is moot.
+    final accepted = await session.decision.future.timeout(
+      session.expires.difference(DateTime.now()),
+      onTimeout: () => false,
+    );
+    // Timed out: the local prompt is moot.
     session.dismiss();
     if (!accepted) {
       await _respond(
