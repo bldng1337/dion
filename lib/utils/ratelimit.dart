@@ -3,7 +3,9 @@ import 'dart:math';
 abstract class Ratelimit {
   bool tryAcquire();
   Duration get blocktime;
-  Future<void> acquire();
+
+  /// Returns without taking a slot once [cancelled] reports true.
+  Future<void> acquire({bool Function()? cancelled});
 }
 
 class LeakyBucketRatelimit implements Ratelimit {
@@ -54,8 +56,8 @@ class LeakyBucketRatelimit implements Ratelimit {
   }
 
   @override
-  Future<void> acquire() async {
-    while (!tryAcquire()) {
+  Future<void> acquire({bool Function()? cancelled}) async {
+    while (!(cancelled?.call() ?? false) && !tryAcquire()) {
       await Future.delayed(blocktime);
     }
   }

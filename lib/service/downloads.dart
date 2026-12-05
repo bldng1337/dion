@@ -307,7 +307,9 @@ class DownloadTask extends Task {
 
   Future<void> _download(CancelToken token) async {
     final download = locate<DownloadService>();
-    await download._ratelimitFor(ep).acquire();
+    await download
+        ._ratelimitFor(ep)
+        .acquire(cancelled: () => rhttpToken.isCancelled);
     if (rhttpToken.isCancelled) return;
     final position = ep.entry.episodes.indexWhere(
       (e) => e.id.uid == episode.id.uid,
