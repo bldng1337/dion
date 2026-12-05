@@ -96,7 +96,16 @@ class CustomUIWidget extends StatelessWidget {
   final CustomUIElement element;
   final CustomUI? ui;
 
-  const CustomUIWidget({super.key, this.ui, required this.element});
+  /// Whether this is a direct child of a Row or Column. `Expanded` and
+  /// `Spacer` only work there; elsewhere they throw, in release builds too.
+  final bool inFlex;
+
+  const CustomUIWidget({
+    super.key,
+    this.ui,
+    required this.element,
+    this.inFlex = false,
+  });
   factory CustomUIWidget.fromUI({
     required CustomUI ui,
     required Extension extension,
@@ -167,6 +176,7 @@ class CustomUIWidget extends StatelessWidget {
                 (data) => CustomUIWidget(
                   ui: data.$2,
                   element: element.child('column/${data.$1}'),
+                  inFlex: true,
                 ),
               )
               .toList(),
@@ -182,6 +192,7 @@ class CustomUIWidget extends StatelessWidget {
                 (data) => CustomUIWidget(
                   ui: data.$2,
                   element: element.child('row/${data.$1}'),
+                  inFlex: true,
                 ),
               )
               .toList(),
@@ -264,12 +275,16 @@ class CustomUIWidget extends StatelessWidget {
           element: element.child('clickable'),
         ),
       ),
-      final CustomUI_Expanded expanded => Expanded(
+      final CustomUI_Expanded expanded when inFlex => Expanded(
         flex: expanded.flex,
         child: CustomUIWidget(
           ui: expanded.child,
           element: element.child('expanded'),
         ),
+      ),
+      final CustomUI_Expanded expanded => CustomUIWidget(
+        ui: expanded.child,
+        element: element.child('expanded'),
       ),
       final CustomUI_SizedBox sizedBox => SizedBox(
         width: sizedBox.width,
@@ -281,7 +296,8 @@ class CustomUIWidget extends StatelessWidget {
                 element: element.child('sizedbox'),
               ),
       ),
-      final CustomUI_Spacer spacer => Spacer(flex: spacer.flex),
+      final CustomUI_Spacer spacer when inFlex => Spacer(flex: spacer.flex),
+      CustomUI_Spacer() => nil,
       final CustomUI_Wrap wrap => Wrap(
         spacing: wrap.spacing ?? 0,
         runSpacing: wrap.runSpacing ?? 0,
