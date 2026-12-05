@@ -138,7 +138,13 @@ class SourceSupplier with ChangeNotifier implements Disposable {
         ),
       );
       if (entry.savedSettings.deleteOnFinish.value) {
-        download.deleteEpisode(episode);
+        // Not awaited, but a file still open (e.g. by the player) must not
+        // surface as an unhandled error.
+        unawaited(
+          download.deleteEpisode(episode).catchError((Object e) {
+            logger.w('Failed to delete finished episode download', error: e);
+          }),
+        );
       }
     }
     episode.save();
