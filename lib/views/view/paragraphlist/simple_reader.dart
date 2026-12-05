@@ -105,15 +105,26 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
         return;
       }
       final epdata = widget.source.episode.data;
-      final int pos = epdata.finished
-          ? 0
-          : int.tryParse(epdata.progress ?? '0') ?? 0;
+      final int pos = int.tryParse(epdata.progress ?? '0') ?? 0;
       if (pos == 0) return;
       listController.jumpToItem(
         index: pos,
         alignment: 0.0,
         scrollController: controller,
       );
+      if (epdata.finished) _restartIfAtEnd();
+    });
+  }
+
+  /// A finished chapter saved on its last screen starts over. Only after the
+  /// jump does the list know whether the saved item is on that screen.
+  void _restartIfAtEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !controller.hasClients) return;
+      final position = controller.position;
+      if (position.pixels > 0 && position.extentAfter < 1) {
+        controller.jumpTo(0);
+      }
     });
   }
 

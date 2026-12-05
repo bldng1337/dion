@@ -29,6 +29,7 @@ import 'package:dionysos/views/note/note_editor.dart';
 import 'package:dionysos/views/view/chapters/chapter_controller.dart';
 import 'package:dionysos/views/view/chapters/chapter_markers.dart';
 import 'package:dionysos/views/view/chapters/chapter_sheet.dart';
+import 'package:dionysos/views/view/resume.dart';
 import 'package:dionysos/views/view/session.dart';
 import 'package:dionysos/widgets/binding_dispatcher.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
@@ -148,7 +149,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
         });
         final prog = source.episode.data.progress?.split(':');
         Duration startduration = Duration.zero;
-        if (prog != null && prog.length > 1 && !source.episode.data.finished) {
+        if (prog != null && prog.length > 1) {
           startduration = Duration(milliseconds: int.tryParse(prog[1]) ?? 0);
         }
         if (currentVideo!.sources.isEmpty) {
@@ -166,6 +167,15 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
           ),
         );
         if (generation != _loadGeneration) return;
+        if (source.episode.data.finished) {
+          unawaited(
+            restartIfAtEnd(
+              player,
+              startduration,
+              isCurrent: () => mounted && generation == _loadGeneration,
+            ),
+          );
+        }
         unawaited(
           chapterController?.onMediaOpened(chapters: currentVideo!.chapters),
         );

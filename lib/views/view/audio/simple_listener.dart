@@ -29,6 +29,7 @@ import 'package:dionysos/views/view/chapters/chapter_controller.dart';
 import 'package:dionysos/views/view/chapters/chapter_markers.dart';
 import 'package:dionysos/views/view/chapters/chapter_progress_bar.dart';
 import 'package:dionysos/views/view/chapters/chapter_sheet.dart';
+import 'package:dionysos/views/view/resume.dart';
 import 'package:dionysos/views/view/session.dart';
 import 'package:dionysos/widgets/binding_dispatcher.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
@@ -135,12 +136,9 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
           }
           return;
         }
-        final startduration = source.episode.data.finished
-            ? Duration.zero
-            : Duration(
-                milliseconds:
-                    int.tryParse(source.episode.data.progress ?? '0') ?? 0,
-              );
+        final startduration = Duration(
+          milliseconds: int.tryParse(source.episode.data.progress ?? '0') ?? 0,
+        );
         if (mounted) {
           setState(() {
             exception = null;
@@ -157,6 +155,15 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
           ),
         );
         if (generation != _loadGeneration) return;
+        if (source.episode.data.finished) {
+          unawaited(
+            restartIfAtEnd(
+              player,
+              startduration,
+              isCurrent: () => mounted && generation == _loadGeneration,
+            ),
+          );
+        }
         unawaited(
           chapterController?.onMediaOpened(chapters: currentAudio!.chapters),
         );

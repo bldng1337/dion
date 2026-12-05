@@ -189,15 +189,27 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
         return;
       }
       final epdata = widget.source.episode.data;
-      final int pos = epdata.finished
-          ? 0
-          : int.tryParse(epdata.progress ?? '0') ?? 0;
+      final int pos = int.tryParse(epdata.progress ?? '0') ?? 0;
       _currentIndex = pos;
       listController.jumpToItem(
         index: pos,
         alignment: 0.0,
         scrollController: scrollController,
       );
+      if (epdata.finished && pos > 0) _restartIfAtEnd();
+    });
+  }
+
+  /// A finished chapter saved on its last screen starts over. Only after the
+  /// jump does the list know whether the saved image is on that screen.
+  void _restartIfAtEnd() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !scrollController.hasClients) return;
+      final position = scrollController.position;
+      if (position.pixels > 0 && position.extentAfter < 1) {
+        _currentIndex = 0;
+        scrollController.jumpTo(0);
+      }
     });
   }
 

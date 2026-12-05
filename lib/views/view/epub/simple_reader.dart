@@ -61,7 +61,7 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
 
   Future<EpubController> _load() async {
     final epdata = widget.source.episode.data;
-    final saved = epdata.finished ? null : epdata.progress;
+    final saved = epdata.progress;
     final file = await resolveSourceFile(widget.sourcedata.link);
     final bytes = await file.readAsBytes();
     if (!isFileUrl(widget.sourcedata.link.url)) {
@@ -86,8 +86,19 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
     return controller;
   }
 
+  /// A finished book reopens where it was left, unless that is its end; the
+  /// first position reported after loading tells which.
+  late bool _restartIfAtEnd = widget.source.episode.data.finished;
+
   void _onPositionChanged() {
     if (!mounted) return;
+    if (_restartIfAtEnd) {
+      _restartIfAtEnd = false;
+      if (_atLastChapter) {
+        _controller?.jumpTo(index: 0);
+        return;
+      }
+    }
     SessionData.of(context)?.manager.keepSessionAlive();
     // CFI generation walks the visible paragraph on every scroll frame;
     // throttling keeps it to one write per second, like the other readers.
@@ -103,14 +114,16 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
     _markFinishedAtEnd();
   }
 
-  void _markFinishedAtEnd() {
+  bool get _atLastChapter {
     final controller = _controller;
     final value = controller?.currentValue;
-    if (controller == null || value == null) return;
+    if (controller == null || value == null) return false;
     final chapterCount = controller.tableOfContents().length;
-    if (chapterCount > 0 && value.chapterNumber >= chapterCount) {
-      widget.source.episode.markFinished();
-    }
+    return chapterCount > 0 && value.chapterNumber >= chapterCount;
+  }
+
+  void _markFinishedAtEnd() {
+    if (_atLastChapter) widget.source.episode.markFinished();
   }
 
   @override

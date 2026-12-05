@@ -120,9 +120,7 @@ class _SimplePdfReaderState extends State<SimplePdfReader>
   @override
   Widget build(BuildContext context) {
     final epdata = widget.source.episode.data;
-    final savedPage = epdata.finished
-        ? 1
-        : int.tryParse(epdata.progress ?? '') ?? 1;
+    final savedPage = int.tryParse(epdata.progress ?? '') ?? 1;
     return NavScaff(
       showNavbar: false,
       child: LoadingBuilder(
@@ -222,6 +220,17 @@ class _SimplePdfReaderState extends State<SimplePdfReader>
                     backgroundColor: Theme.of(context).colorScheme.surface,
                     onViewerReady: (document, controller) {
                       if (_controller != null) return;
+                      // A finished book saved on its last page starts over.
+                      if (epdata.finished &&
+                          savedPage > 1 &&
+                          savedPage >= controller.pageCount) {
+                        unawaited(
+                          controller.goToPage(
+                            pageNumber: 1,
+                            duration: Duration.zero,
+                          ),
+                        );
+                      }
                       _savedPage = controller.pageNumber ?? savedPage;
                       // Opening on the last page (a single-page document) never
                       // changes the page, so the view listener would not see it.
