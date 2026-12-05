@@ -29,6 +29,14 @@ void main() {
     expect(labelled.label, 'pre-update-v2.0.0-beta.61+ab');
   });
 
+  test('names from before utc names still parse as local time', () {
+    final legacy = BackupFile.parse(
+      File('dion-backup-2026-11-12T09-05-07-label.dpkg'),
+    )!;
+    expect(legacy.time, DateTime(2026, 11, 12, 9, 5, 7));
+    expect(legacy.label, 'label');
+  });
+
   test('exports and unrelated files are not treated as backups', () {
     expect(BackupFile.parse(File(exportFileName())), isNull);
     expect(BackupFile.parse(File('dion-backup-notes.txt')), isNull);

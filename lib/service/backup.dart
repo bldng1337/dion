@@ -393,7 +393,7 @@ String exportFileName() =>
 class BackupFile {
   static const _prefix = 'dion-backup-';
   static final _pattern = RegExp(
-    r'^dion-backup-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})(?:-(.+))?\.dpkg$',
+    r'^dion-backup-(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})(Z?)(?:-(.+))?\.dpkg$',
   );
 
   final File file;
@@ -405,11 +405,12 @@ class BackupFile {
   static BackupFile? parse(File file) {
     final match = _pattern.firstMatch(p.basename(file.path));
     if (match == null) return null;
+    // Names without the Z marker predate UTC names and hold local time.
     final time = DateTime.tryParse(
-      '${match[1]}T${match[2]}:${match[3]}:${match[4]}',
+      '${match[1]}T${match[2]}:${match[3]}:${match[4]}${match[5]}',
     );
     if (time == null) return null;
-    return BackupFile._(file, time, match[5]);
+    return BackupFile._(file, time.toLocal(), match[6]);
   }
 
   static String fileName(DateTime time, {String? label}) {
@@ -417,7 +418,8 @@ class BackupFile {
     final suffix = cleanLabel == null || cleanLabel.isEmpty
         ? ''
         : '-$cleanLabel';
-    return '$_prefix${_timestamp(time)}$suffix.$backupExtension';
+    // UTC, so the newest backup still sorts first after a time zone change.
+    return '$_prefix${_timestamp(time.toUtc())}Z$suffix.$backupExtension';
   }
 }
 
