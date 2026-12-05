@@ -26,7 +26,7 @@ extension Time on DateTime {
   }
 
   String toDateString() {
-    return Moment(date).calendar(omitHours: true);
+    return Moment(toLocal().date).calendar(omitHours: true);
   }
 }
 

@@ -72,7 +72,9 @@ Future<DateTime?> _pickDate(
   final now = DateTime.now();
   final firstDate = now.subtract(const Duration(days: 365));
   final lastDate = now.add(const Duration(days: 365 * 5));
-  var initial = entry.nextRelease ?? now;
+  // Predictions come from episode timestamps, which are in UTC.
+  final current = entry.nextRelease?.toLocal();
+  var initial = current ?? now;
   if (initial.isBefore(firstDate)) initial = now;
   if (initial.isAfter(lastDate)) initial = now;
   final date = await showDatePicker(
@@ -85,8 +87,8 @@ Future<DateTime?> _pickDate(
   if (date == null || !context.mounted) return null;
   final time = await showTimePicker(
     context: context,
-    initialTime: entry.nextRelease != null
-        ? TimeOfDay.fromDateTime(entry.nextRelease!)
+    initialTime: current != null
+        ? TimeOfDay.fromDateTime(current)
         : TimeOfDay.now(),
     helpText: 'Next $episodeName releases',
   );
