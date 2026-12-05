@@ -33,6 +33,7 @@ import 'package:dionysos/widgets/image.dart';
 import 'package:dionysos/widgets/progress.dart';
 import 'package:dionysos/widgets/settings/dion_runtime.dart';
 import 'package:dionysos/widgets/stardisplay.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart'
     show Colors, Divider, Material, TextEditingController;
 import 'package:flutter/widgets.dart' hide Page;
@@ -424,26 +425,30 @@ class _CustomUISlotState extends State<CustomUISlot> {
   final List<void Function()> _settingDisposers = [];
 
   bool _reloadScheduled = false;
+  int _loadGeneration = 0;
 
   @override
   void initState() {
     super.initState();
     _content = widget.data.child;
     _bindSubscriptions();
-    _fireLoadSlot();
+    // Scheduled rather than fired: a store key that already has a value
+    // calls back on subscribe, and both coalesce into one load.
+    _scheduleReload();
   }
 
   @override
   void didUpdateWidget(covariant CustomUISlot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.data.subscriptions != widget.data.subscriptions ||
+    // Compared by value: every parent rebuild carries a new list.
+    if (!listEquals(oldWidget.data.subscriptions, widget.data.subscriptions) ||
         oldWidget.data.staticData != widget.data.staticData ||
         oldWidget.data.handler != widget.data.handler) {
       _unbindSubscriptions();
       _error = null;
       _content = widget.data.child;
       _bindSubscriptions();
-      _fireLoadSlot();
+      _scheduleReload();
     }
   }
 
@@ -590,9 +595,12 @@ class _CustomUISlotState extends State<CustomUISlot> {
   }
 
   Future<void> _fireLoadSlot() async {
+    // Only the latest load may apply; an older one can finish after it.
+    final generation = ++_loadGeneration;
+    bool isCurrent() => mounted && generation == _loadGeneration;
     try {
       final values = await _collectValues();
-      if (!mounted) return;
+      if (!isCurrent()) return;
       final res = await widget.element.extension.event(
         event: rust.EventData.loadSlot(
           handler: widget.data.handler,
@@ -600,7 +608,7 @@ class _CustomUISlotState extends State<CustomUISlot> {
           values: values,
         ),
       );
-      if (!mounted) return;
+      if (!isCurrent()) return;
       if (res is! rust.EventResult_SlotContent) {
         throw Exception(
           'Slot handler "${widget.data.handler}" returned '
@@ -617,7 +625,7 @@ class _CustomUISlotState extends State<CustomUISlot> {
         error: e,
         stackTrace: st,
       );
-      if (!mounted) return;
+      if (!isCurrent()) return;
       setState(() {
         _error = _SlotError(e, st);
       });
