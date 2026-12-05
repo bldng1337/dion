@@ -484,11 +484,16 @@ class DownloadTask extends Task {
     locate<DownloadService>().downloadsRevision++;
   }
 
+  /// Whether a newer download of the same episode, e.g. one started right
+  /// after this one was cancelled, now writes to the folder.
+  bool get _dirTakenOver =>
+      _activeDownloadPaths(except: this).contains(_dir.path);
+
   @override
   void onFailed(Object? error) {
     locate<DownloadService>().downloadsRevision++;
     final dir = _dir;
-    if (dir.existsSync()) {
+    if (dir.existsSync() && !_dirTakenOver) {
       dir
           .delete(recursive: true)
           .then(
@@ -517,7 +522,7 @@ class DownloadTask extends Task {
     // be mistaken for a finished download.
     locate<DownloadService>().downloadsRevision++;
     final dir = _dir;
-    if (dir.existsSync()) {
+    if (dir.existsSync() && !_dirTakenOver) {
       try {
         await dir.delete(recursive: true);
       } catch (e) {
@@ -1019,13 +1024,14 @@ class DownloadService {
   }
 }
 
-Set<String> _activeDownloadPaths() {
+Set<String> _activeDownloadPaths({DownloadTask? except}) {
   if (!has<TaskManager>()) return const {};
   return {
     for (final task in locate<TaskManager>().root.traverseBreathFirst().expand(
       (cat) => cat.tasks,
     ))
-      if (task is DownloadTask && !task.finished) task._dir.path,
+      if (task is DownloadTask && !task.finished && !identical(task, except))
+        task._dir.path,
   };
 }
 
