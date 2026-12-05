@@ -25,6 +25,42 @@ typedef InitiatorPrompt = Future<bool> Function(
 const _connectTimeout = Duration(seconds: 10);
 const _extensionListTimeout = Duration(seconds: 30);
 const _extensionInstallTimeout = Duration(minutes: 3);
+// Each network step of the pairing handshake; the user's own decision in
+// between is not bounded.
+const _pairingStepTimeout = Duration(seconds: 30);
+// Every response here is a small JSON document.
+const _maxResponseBytes = 1024 * 1024;
+
+/// Reads a response body, refusing one larger than [_maxResponseBytes]
+/// instead of buffering whatever a peer sends.
+Future<String> _readBody(HttpClientResponse res) async {
+  final bytes = BytesBuilder(copy: false);
+  await for (final chunk in res) {
+    if (bytes.length + chunk.length > _maxResponseBytes) {
+      throw LanSyncException('response from peer is too large');
+    }
+    bytes.add(chunk);
+  }
+  return utf8.decode(bytes.takeBytes(), allowMalformed: true);
+}
+
+/// Posts [body] as one pairing step, bounded by [_pairingStepTimeout].
+Future<(int, String)> _postPairingStep(
+  HttpClient client,
+  Uri url,
+  String body,
+) {
+  Future<(int, String)> post() async {
+    final req = await client.postUrl(url);
+    req.headers.contentType = ContentType.json;
+    req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
+    req.write(body);
+    final res = await req.close();
+    return (res.statusCode, await _readBody(res));
+  }
+
+  return post().timeout(_pairingStepTimeout);
+}
 
 class LanSyncClient {
   final DeviceIdentity _identity;
@@ -45,7 +81,7 @@ class LanSyncClient {
       final req = await client.getUrl(Uri.parse('${peer.httpUrl}/info'));
       req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
       final res = await req.close();
-      final body = await utf8.decoder.bind(res).join();
+      final body = await _readBody(res);
       if (res.statusCode != HttpStatus.ok) {
         throw LanSyncException('info failed: ${res.statusCode} $body');
       }
@@ -99,24 +135,17 @@ class LanSyncClient {
       final commitment = pairingCommitment(nonce);
       final tbs = canonicalPairingTbs(info, commitment);
       final signature = signPayload(_identity.privateKeyPem, tbs);
-      final initReq = await client.postUrl(
+      final (initStatus, initBody) = await _postPairingStep(
+        client,
         Uri.parse('${peer.httpUrl}/pair/init'),
-      );
-      initReq.headers.contentType = ContentType.json;
-      initReq.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
-      initReq.write(
         PairInitMessage(
           info: info,
           signature: signature,
           commitment: commitment,
         ).encode(),
       );
-      final initRes = await initReq.close();
-      final initBody = await utf8.decoder.bind(initRes).join();
-      if (initRes.statusCode != HttpStatus.ok) {
-        throw LanSyncException(
-          'pair/init failed: ${initRes.statusCode} $initBody',
-        );
+      if (initStatus != HttpStatus.ok) {
+        throw LanSyncException('pair/init failed: $initStatus $initBody');
       }
       final initMsg = PairInitMessage.decode(initBody);
       final peerInfo = initMsg.info;
@@ -133,23 +162,16 @@ class LanSyncClient {
       }
 
       // 2. reveal our nonce now that B's is fixed.
-      final revealReq = await client.postUrl(
+      final (revealStatus, revealBody) = await _postPairingStep(
+        client,
         Uri.parse('${peer.httpUrl}/pair/reveal'),
-      );
-      revealReq.headers.contentType = ContentType.json;
-      revealReq.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
-      revealReq.write(
         PairRevealMessage(
           sessionId: sessionId,
           nonce: base64.encode(nonce),
         ).encode(),
       );
-      final revealRes = await revealReq.close();
-      final revealBody = await utf8.decoder.bind(revealRes).join();
-      if (revealRes.statusCode != HttpStatus.ok) {
-        throw LanSyncException(
-          'pair/reveal failed: ${revealRes.statusCode} $revealBody',
-        );
+      if (revealStatus != HttpStatus.ok) {
+        throw LanSyncException('pair/reveal failed: $revealStatus $revealBody');
       }
 
       // 3. local prompt (A)
@@ -216,20 +238,17 @@ class LanSyncClient {
     bool accept, {
     String? signature,
   }) async {
-    final req = await client.postUrl(Uri.parse('$baseUrl/pair/confirm'));
-    req.headers.contentType = ContentType.json;
-    req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
-    req.write(
+    final (status, body) = await _postPairingStep(
+      client,
+      Uri.parse('$baseUrl/pair/confirm'),
       PairConfirmMessage(
         sessionId: sessionId,
         accept: accept,
         signature: signature,
       ).encode(),
     );
-    final res = await req.close();
-    final body = await utf8.decoder.bind(res).join();
-    if (res.statusCode != HttpStatus.ok) {
-      throw LanSyncException('pair/confirm failed: ${res.statusCode} $body');
+    if (status != HttpStatus.ok) {
+      throw LanSyncException('pair/confirm failed: $status $body');
     }
     return PairConfirmResult.decode(body);
   }
@@ -272,7 +291,7 @@ class LanSyncClient {
     // only TOFU-accepted peer certs (via badCertificateCallback) are trusted.
     // ignore: avoid_redundant_argument_values
     final context = SecurityContext(withTrustedRoots: false);
-    return HttpClient(context: context);
+    return HttpClient(context: context)..connectionTimeout = _connectTimeout;
   }
 
   /// Build an mTLS [SyncHttpClient] against [baseUrl] for [pairedDevice].
@@ -316,7 +335,7 @@ class LanSyncClient {
       req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
       req.write('{}');
       final res = await req.close();
-      final body = await utf8.decoder.bind(res).join();
+      final body = await _readBody(res);
       if (res.statusCode != HttpStatus.ok) {
         throw LanSyncException(
           'extensions/list failed: ${res.statusCode} $body',
@@ -351,7 +370,7 @@ class LanSyncClient {
       req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
       req.write(info.encode());
       final res = await req.close();
-      final body = await utf8.decoder.bind(res).join();
+      final body = await _readBody(res);
       if (res.statusCode != HttpStatus.ok) {
         throw LanSyncException(
           'extensions/install failed for ${info.id}: ${res.statusCode} $body',
