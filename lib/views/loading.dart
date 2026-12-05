@@ -49,8 +49,7 @@ class LoadingView extends StatelessWidget {
               destructive: true,
             );
             if (!confirmed) return;
-            final dir = await locateAsync<DirectoryProvider>();
-            await dir.clear();
+            await DirectoryProvider.clearData();
             await restartApp();
           },
         ),

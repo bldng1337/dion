@@ -24,8 +24,13 @@ class DirectoryProvider {
     required this.logspath,
   });
 
+  /// The base path the last start attempted, kept so the data can still be
+  /// wiped when the provider failed to start and was never registered.
+  static Directory? _attemptedBasepath;
+
   static Future<void> ensureInitialized({bool clearTemp = true}) async {
     var basepath = await getBasePath();
+    _attemptedBasepath = basepath;
     logger.i('Initializing DirectoryProvider to $basepath');
     final marker = _pendingClearMarker(basepath);
     if (clearTemp && await marker.exists()) {
@@ -82,7 +87,15 @@ class DirectoryProvider {
     }
   }
 
-  Future<void> clear() async {
+  Future<void> clear() => _clear(basepath);
+
+  /// Wipes all app data, whether or not the provider started.
+  static Future<void> clearData() async {
+    if (has<DirectoryProvider>()) return locate<DirectoryProvider>().clear();
+    await _clear(_attemptedBasepath ?? await getBasePath());
+  }
+
+  static Future<void> _clear(Directory basepath) async {
     final marker = _pendingClearMarker(basepath);
     await marker.create(recursive: true);
     await LogStore.instance.close();
