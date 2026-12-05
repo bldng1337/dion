@@ -6,8 +6,11 @@ extension ChangeNotifierDisposed on CancelToken {
   void disposedBy(DisposeScope scope) {
     scope.addDispose(() async {
       if (isDisposed) return;
-      await cancel();
-      dispose();
+      try {
+        await cancel();
+      } finally {
+        if (!isDisposed) dispose();
+      }
     });
   }
 }
