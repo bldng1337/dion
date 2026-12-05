@@ -527,6 +527,7 @@ class _DionSvgImageState extends State<_DionSvgImage> {
   Uint8List? _bytes;
   Object? _error;
   StackTrace? _stackTrace;
+  int _loadGeneration = 0;
 
   @override
   Widget build(BuildContext context) {
@@ -579,6 +580,15 @@ class _DionSvgImageState extends State<_DionSvgImage> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant _DionSvgImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url ||
+        !mapEquals(oldWidget.httpHeaders, widget.httpHeaders)) {
+      _load();
+    }
+  }
+
   Widget _errorWidget(BuildContext context) {
     if (widget.errorWidget != null) {
       return widget.errorWidget!;
@@ -605,6 +615,7 @@ class _DionSvgImageState extends State<_DionSvgImage> {
   }
 
   Future<void> _load() async {
+    final generation = ++_loadGeneration;
     safeSetState(() {
       _bytes = null;
       _error = null;
@@ -612,12 +623,12 @@ class _DionSvgImageState extends State<_DionSvgImage> {
     });
     try {
       final bytes = await _loadBytes();
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _bytes = bytes;
       });
     } catch (e, s) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = e;
         _stackTrace = s;
