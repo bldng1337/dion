@@ -130,6 +130,8 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
         final res = await widget.source.cache.get(widget.source.episode);
         if (!mounted || generation != _loadGeneration) return;
         if (res.isFailure) {
+          // The previous episode would keep playing behind the error.
+          unawaited(player.stop());
           setState(() {
             exception = res.exceptionOrNull;
           });
