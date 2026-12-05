@@ -17,6 +17,10 @@ const _pageSize = 50;
 /// this are considered not due yet and skipped by the auto-refresh job.
 const _dueMargin = Duration(hours: 6);
 
+/// Below Android's ten minute limit for background work, so a run ends on
+/// its own terms and still sends its notifications.
+const _timeBudget = Duration(minutes: 8);
+
 class AutoRefreshJob extends PeriodicJob {
   @override
   String get taskName => 'autoRefreshEntries';
@@ -62,46 +66,59 @@ class AutoRefreshJob extends PeriodicJob {
 
     final updated = <RefreshResult>[];
 
+    final candidates = <EntrySaved>[];
     for (var page = 0; page < maxPages; page++) {
       final pageEntries = await db.getEntries(page, _pageSize).toList();
       if (pageEntries.isEmpty) break;
-      final candidates = pageEntries.where(shouldRefresh).toList();
+      ctx.update('Checking library (page ${page + 1})');
+      candidates.addAll(pageEntries.where(shouldRefresh));
+    }
+    // Least recently refreshed first: a run cut short (the OS limits
+    // background work) then leaves the next run with the entries it missed
+    // instead of starting over with the same ones.
+    candidates.sort(
+      (a, b) => (a.lastRefreshed ?? DateTime(0)).compareTo(
+        b.lastRefreshed ?? DateTime(0),
+      ),
+    );
+    logger.i('Found ${candidates.length} entries to check for updates');
 
-      logger.i('Found ${candidates.length} entries to check for updates');
-      if (candidates.isEmpty) {
-        ctx.update('Checking library (page ${page + 1})');
-        continue;
-      }
-
-      for (final (index, entry) in candidates.indexed) {
-        ctx.update(
-          'Refreshing "${entry.title}" (${index + 1}/${candidates.length})',
-          progress: index / candidates.length,
+    final deadline = DateTime.now().add(_timeBudget);
+    for (final (index, entry) in candidates.indexed) {
+      if (DateTime.now().isAfter(deadline)) {
+        logger.i(
+          'Auto refresh stopped after its time budget, '
+          '${candidates.length - index} entries left for the next run',
         );
-        try {
-          // Compare released (confirmed) episodes: a newly announced
-          // episode must not count as an update, only an observed release.
-          final previousCount = entry.releasedEpisodes;
-          await entry.refresh();
-          final newCount = entry.releasedEpisodes;
+        break;
+      }
+      ctx.update(
+        'Refreshing "${entry.title}" (${index + 1}/${candidates.length})',
+        progress: index / candidates.length,
+      );
+      try {
+        // Compare released (confirmed) episodes: a newly announced
+        // episode must not count as an update, only an observed release.
+        final previousCount = entry.releasedEpisodes;
+        await entry.refresh();
+        final newCount = entry.releasedEpisodes;
 
-          if (newCount > previousCount) {
-            logger.i(
-              '"${entry.title}" updated: $previousCount → $newCount episodes',
-            );
-            updated.add(
-              RefreshResult(entry: entry, previousCount: previousCount),
-            );
-          }
-        } catch (e, stack) {
-          logger.e(
-            'Failed to refresh "${entry.title}"',
-            error: e,
-            stackTrace: stack,
+        if (newCount > previousCount) {
+          logger.i(
+            '"${entry.title}" updated: $previousCount → $newCount episodes',
+          );
+          updated.add(
+            RefreshResult(entry: entry, previousCount: previousCount),
           );
         }
-        await Future.delayed(_refreshDelay);
+      } catch (e, stack) {
+        logger.e(
+          'Failed to refresh "${entry.title}"',
+          error: e,
+          stackTrace: stack,
+        );
       }
+      await Future.delayed(_refreshDelay);
     }
     final notify = settings.library.autoRefresh.notify.value;
     if (notify && updated.isNotEmpty) {
