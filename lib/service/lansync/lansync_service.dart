@@ -215,7 +215,9 @@ class LanSyncService extends ChangeNotifier {
     _autoSyncDebouncer?.cancel();
     await discovery.stopAdvertising();
     await discovery.stopScanning();
-    await tailnet.stop();
+    // Queued behind a connect in progress, which can take up to a minute;
+    // the tailnet lock already orders a later start after this stop.
+    unawaited(tailnet.stop());
     await server.stop();
     notifyListeners();
   });
