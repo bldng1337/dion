@@ -720,6 +720,7 @@ class _SettingsPopupState extends State<SettingsPopup>
           children: [
             Expanded(
               child: DionDropdown<Extension?>(
+                isExpanded: true,
                 items: [
                   DionDropdownItem<Extension?>(value: null, label: hintText),
                   ...availableExtensions.map(

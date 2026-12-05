@@ -214,6 +214,7 @@ class _SortSection extends StatelessWidget {
           children: [
             Expanded(
               child: DionDropdown<LibrarySortKey>(
+                isExpanded: true,
                 value: sort.key,
                 items: [
                   for (final k in LibrarySortKey.values)
