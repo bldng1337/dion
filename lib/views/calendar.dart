@@ -4,6 +4,7 @@ import 'package:dionysos/data/activity/episode.dart';
 import 'package:dionysos/data/entry/entry.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/extension.dart' show EntryId;
+import 'package:dionysos/utils/debounce.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/media_type.dart';
 import 'package:dionysos/utils/observer.dart';
@@ -40,12 +41,27 @@ class _ReleaseCalendarViewState extends State<ReleaseCalendarView>
   /// current month don't blank the grid back to a spinner.
   _MonthData? _shown;
 
+  // Every save while reading or watching fires a DB event, and each reload
+  // pages through the whole library; bursts collapse into one.
+  late final Debouncer _reloadDebouncer = Debouncer(
+    duration: const Duration(seconds: 2),
+    action: _reload,
+  )..disposedBy(scope);
+
   @override
   void initState() {
     super.initState();
     // The Observer fires on init (post-frame), kicking off the first load.
+    var first = true;
     Observer(
-      _reload,
+      () {
+        if (first) {
+          first = false;
+          _reload();
+        } else {
+          _reloadDebouncer.run();
+        }
+      },
       Listenable.merge([
         locate<Database>().getListenable(DBEvent.entryAddedOrRemoved),
         locate<Database>().getListenable(DBEvent.entryUpdated),
