@@ -731,6 +731,7 @@ class _CustomUITextInputState extends State<_CustomUITextInput>
   late final TextEditingController _controller = TextEditingController(
     text: widget.data.initial,
   )..disposedBy(scope);
+  late String _lastCommitted = widget.data.initial ?? '';
   late final Debouncer _debounce = Debouncer(
     duration: Duration(milliseconds: widget.data.debounceMs ?? 0),
     action: _fireChange,
@@ -744,6 +745,7 @@ class _CustomUITextInputState extends State<_CustomUITextInput>
 
   void _fireCommit() {
     _debounce.cancel();
+    _lastCommitted = _controller.text;
     final interaction = widget.data.onCommit;
     if (interaction == null) return;
     widget.element.runInteraction(_withValue(interaction, _controller.text));
@@ -767,7 +769,12 @@ class _CustomUITextInputState extends State<_CustomUITextInput>
         controller: _controller,
         onChanged: (_) => _onChange(),
         onSubmitted: (_) => _fireCommit(),
-        onTapOutside: (_) => _fireCommit(),
+        // Replaces the default unfocus on an outside tap; without it the field
+        // stays focused and every later outside tap commits again.
+        onTapOutside: (_) {
+          FocusManager.instance.primaryFocus?.unfocus();
+          if (_controller.text != _lastCommitted) _fireCommit();
+        },
       ),
     );
   }
