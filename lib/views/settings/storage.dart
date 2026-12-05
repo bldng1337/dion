@@ -250,7 +250,10 @@ class Storage extends StatelessWidget {
                   final confirmed = await showConfirmDialog(
                     context,
                     title: 'Reset Settings',
-                    message: 'Restore all settings to their defaults?',
+                    message:
+                        'Restore all settings to their defaults? This also '
+                        'removes your extension repositories, search '
+                        'profiles, text replacements and custom key bindings.',
                     confirmLabel: 'Reset',
                     destructive: true,
                   );
