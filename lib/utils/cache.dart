@@ -87,9 +87,7 @@ class DionMapCache<K, V> {
       invalidate(key);
     }
     if (!map.containsKey(key)) {
-      final loading = LoadingEntry.fromAsync(loader(key).asResult);
-      map[key] = loading;
-      return loading.future;
+      return _startLoad(key).future;
     }
     final value = map[key]!;
     if (invalidator != null) {
@@ -109,6 +107,22 @@ class DionMapCache<K, V> {
         return cached.value;
     }
     throw StateError('Unexpected cache entry type ${value.runtimeType}');
+  }
+
+  LoadingEntry<V> _startLoad(K key) {
+    final loading = LoadingEntry<V>.fromAsync(loader(key).asResult);
+    map[key] = loading;
+    // asResult only turns Exceptions into failures; a thrown Error would
+    // otherwise leave the entry loading for good and never retry.
+    unawaited(
+      loading.future.then(
+        (_) {},
+        onError: (Object _) {
+          if (identical(map[key], loading)) map.remove(key);
+        },
+      ),
+    );
+    return loading;
   }
 
   void _tryPromoteEntry(K key, LoadingEntry<V> loading) {
@@ -166,7 +180,7 @@ class DionMapCache<K, V> {
 
   void preload(K key) {
     if (map.containsKey(key)) return;
-    map[key] = LoadingEntry.fromAsync(loader(key).asResult);
+    _startLoad(key);
   }
 
   Future<Result<V>> operator [](K key) => get(key);
