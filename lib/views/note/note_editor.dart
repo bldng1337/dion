@@ -10,6 +10,7 @@ import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/media_type.dart';
 import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/service.dart';
+import 'package:dionysos/utils/toast.dart';
 import 'package:dionysos/views/note/wiki_link.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
 import 'package:dionysos/widgets/note_markdown.dart';
@@ -20,6 +21,7 @@ import 'package:flutter/rendering.dart'
 import 'package:flutter/services.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
+import 'package:rdion_runtime/rdion_runtime.dart' show ToastKind;
 
 Future<void> openChapterNote(BuildContext context, EpisodePath path) async {
   final entry = path.entry;
@@ -104,13 +106,26 @@ class _NoteEditorPageState extends State<NoteEditorPage>
   void _save() {
     final text = _controller.text.trim().isEmpty ? null : _controller.text;
     if (text == _persistedNote) return;
+    final previous = _persistedNote;
     _persistedNote = text;
     if (widget.episodeIndex == null) {
       widget.entry.note = text;
     } else {
       widget.entry.getEpisodeData(widget.episodeIndex!).note = text;
     }
-    unawaited(widget.entry.save());
+    unawaited(_write(text, previous));
+  }
+
+  Future<void> _write(String? text, String? previous) async {
+    try {
+      await widget.entry.save();
+    } catch (e, stack) {
+      // Not saved after all, so the next save, including the one on dispose,
+      // must not skip this text.
+      if (_persistedNote == text) _persistedNote = previous;
+      logger.e('Failed to save note', error: e, stackTrace: stack);
+      showToast('Could not save the note: $e', ToastKind.error);
+    }
   }
 
   /// The open `[[token` before the cursor, as (index of '[[' , token text),
