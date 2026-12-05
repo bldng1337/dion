@@ -507,6 +507,8 @@ class TtsController with ChangeNotifier implements Disposable {
         stackTrace: stack,
       );
     }
+    // A stop() while the session was configured already released it.
+    if (!_sessionActive) return;
     if (has<PlayerService>()) {
       locate<PlayerService>().setSession(_audioHandler);
     }
