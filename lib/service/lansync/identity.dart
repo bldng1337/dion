@@ -14,7 +14,7 @@ const _kPrivKeyKey = 'lan.identity.privkey';
 
 class DeviceIdentity {
   final String deviceId;
-  final String name;
+  String name;
   final String certPem;
   final String privateKeyPem;
   final String fingerprint;
@@ -48,13 +48,20 @@ class DeviceIdentity {
     return context;
   }
 
+  /// [name] is the name the user configured; it replaces a stored one.
   static Future<DeviceIdentity> loadOrCreate({
     FlutterSecureStorage? storage,
-    String? defaultName,
+    String? name,
   }) async {
     final s = storage ?? const FlutterSecureStorage();
-    final existing = await _load(s, defaultName);
-    if (existing != null) return existing;
+    final existing = await _load(s, name);
+    if (existing != null) {
+      if (name != null && existing.name != name) {
+        existing.name = name;
+        await saveName(name, storage: s);
+      }
+      return existing;
+    }
 
     // First run, or a stored identity that is incomplete or unreadable:
     // generate a fresh self-signed one. Paired devices have to pair again.
@@ -62,7 +69,7 @@ class DeviceIdentity {
     final priv = pair.privateKey as RSAPrivateKey;
     final pub = pair.publicKey as RSAPublicKey;
     final id = const Uuid().v4();
-    final name = defaultName ?? _defaultName();
+    name ??= _defaultName();
     final csr = X509Utils.generateRsaCsrPem({'CN': id}, priv, pub);
     // 10 years — identity is long-lived; pairing can be revoked anytime.
     final certPem = X509Utils.generateSelfSignedCertificate(priv, csr, 3650);

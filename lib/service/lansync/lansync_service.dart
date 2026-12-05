@@ -40,6 +40,7 @@ class LanSyncService extends ChangeNotifier {
   final SyncLock _lifecycleLock = SyncLock();
   Debouncer? _autoSyncDebouncer;
   late final Debouncer _tailnetRestartDebouncer;
+  late final Debouncer _renameDebouncer;
 
   LanSyncService();
 
@@ -58,9 +59,7 @@ class LanSyncService extends ChangeNotifier {
     await locateAsync<PreferenceService>();
     await locateAsync<Database>();
 
-    identity = await DeviceIdentity.loadOrCreate(
-      defaultName: settings.sync.lan.deviceName.value,
-    );
+    identity = await DeviceIdentity.loadOrCreate(name: _configuredName());
     pairingStore = PairingStore();
     await pairingStore.load();
 
@@ -144,10 +143,40 @@ class LanSyncService extends ChangeNotifier {
       callIndirectly: false,
     );
 
+    _renameDebouncer = Debouncer(
+      duration: const Duration(seconds: 2),
+      action: () => unawaited(_applyDeviceName()),
+    );
+    Observer(
+      _renameDebouncer.run,
+      settings.sync.lan.deviceName,
+      callOnInit: false,
+      callIndirectly: false,
+    );
+
     Connectivity().onConnectivityChanged.listen(_onConnectivityChanged);
 
     Observer(_applySyncMode, settings.sync.mode, callIndirectly: false);
     pairingStore.addListener(_onPairingChanged);
+  }
+
+  String? _configuredName() {
+    final name = settings.sync.lan.deviceName.value.trim();
+    return name.isEmpty ? null : name;
+  }
+
+  Future<void> _applyDeviceName() async {
+    final name = _configuredName();
+    if (name == null || name == identity.name) return;
+    identity.name = name;
+    await DeviceIdentity.saveName(name);
+    notifyListeners();
+    // The name is part of the mDNS registration, so it has to be redone.
+    await _bringUpLock.run(() async {
+      if (!discovery.isAdvertising) return;
+      await discovery.stopAdvertising();
+      await discovery.startAdvertising();
+    });
   }
 
   void _applySyncMode() {
