@@ -63,6 +63,7 @@ class DionSearchbar extends StatelessWidget {
         hintStyle: hintStyle,
         keyboardType: keyboardType,
         trailing: actions,
+        autoFocus: autofocus,
         focusNode: focusNode,
       ),
       DionThemeMode.cupertino => CupertinoSearchTextField(
