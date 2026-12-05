@@ -930,19 +930,24 @@ class ExtensionAdapter with ChangeNotifier {
 
   Future<void> _uninstall(Extension ext) async {
     await adapter.uninstall(ext: ext._proxy);
-    await locate<Database>().setExtensionMetaData(
-      ext.meta.copyWith(removed: true),
-    );
-    if (has<DownloadService>()) {
-      await locate<DownloadService>().deleteExtension(ext);
-    }
-    _extensions.remove(ext);
-    ext.dispose();
-    // Uninstalling one source of a multi-source Mihon package removes the shared APK and with it every sibling source.
-    if (name == 'mihon') await _reload();
-    notifyListeners();
-    if (has<ImageStoreService>()) {
-      locate<ImageStoreService>().schedulePrune();
+    // The runtime has forgotten the extension; whatever fails below, it must
+    // not stay listed with a handle that no longer works.
+    try {
+      await locate<Database>().setExtensionMetaData(
+        ext.meta.copyWith(removed: true),
+      );
+      if (has<DownloadService>()) {
+        await locate<DownloadService>().deleteExtension(ext);
+      }
+    } finally {
+      _extensions.remove(ext);
+      ext.dispose();
+      // Uninstalling one source of a multi-source Mihon package removes the shared APK and with it every sibling source.
+      if (name == 'mihon') await _reload();
+      notifyListeners();
+      if (has<ImageStoreService>()) {
+        locate<ImageStoreService>().schedulePrune();
+      }
     }
   }
 }

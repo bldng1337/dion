@@ -395,7 +395,8 @@ class _ExtensionListState extends State<ExtensionList>
                                         Icons.delete_outline,
                                         color: DionColors.error,
                                       ),
-                                      onPressed: () => sourceExt.uninstall(ext),
+                                      onPressed: () =>
+                                          _uninstall(context, sourceExt, ext),
                                     ),
                                   ],
                                 ),
@@ -1014,4 +1015,27 @@ Future<void> showAddRepositoryDialog(BuildContext context) async {
     return;
   }
   settings.extension.repositories.value = [...repos, res];
+}
+
+Future<void> _uninstall(
+  BuildContext context,
+  src.ExtensionService service,
+  src.Extension ext,
+) async {
+  final confirmed = await showConfirmDialog(
+    context,
+    title: 'Uninstall Extension',
+    message:
+        'Uninstall ${ext.data.name}? Its downloaded episodes are deleted as '
+        'well.',
+    confirmLabel: 'Uninstall',
+    destructive: true,
+  );
+  if (!confirmed) return;
+  try {
+    await service.uninstall(ext);
+  } catch (e, stack) {
+    logger.e('Failed to uninstall ${ext.data.id}', error: e, stackTrace: stack);
+    showToast('Could not uninstall ${ext.data.name}: $e', src.ToastKind.error);
+  }
 }
