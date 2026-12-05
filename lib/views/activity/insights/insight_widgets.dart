@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:awesome_extensions/awesome_extensions.dart' hide NavigatorExt;
 import 'package:dionysos/data/entry/entry.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/views/activity/insights/insight_card.dart';
 import 'package:dionysos/widgets/image.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
@@ -26,14 +27,18 @@ String formatDurationCompact(Duration duration) {
   return hours > 0 ? '${duration.inDays}d ${hours}h' : '${duration.inDays}d';
 }
 
-/// Human label for a UTC day key: Today / Yesterday, otherwise "Sun, Mar 3".
-String formatDayLabel(DateTime utcDay) {
-  final today = DateTime.now().toUtc();
-  final day = DateTime.utc(today.year, today.month, today.day);
-  if (utcDay == day) return 'Today';
-  if (utcDay == day.subtract(const Duration(days: 1))) return 'Yesterday';
-  return Moment(utcDay.toLocal()).format('ddd, MMM d');
+/// Human label for a day key: Today / Yesterday, otherwise "Sun, Mar 3".
+String formatDayLabel(DateTime dayKey) {
+  final today = InsightContext.dayKeyOf(DateTime.now());
+  if (dayKey == today) return 'Today';
+  if (dayKey == today.subtract(const Duration(days: 1))) return 'Yesterday';
+  return Moment(localDateOf(dayKey)).format('ddd, MMM d');
 }
+
+/// The local date a day key stands for. Converting the key with `toLocal`
+/// instead would move it to the previous day west of UTC.
+DateTime localDateOf(DateTime dayKey) =>
+    DateTime(dayKey.year, dayKey.month, dayKey.day);
 
 String pluralize(int count, String singular, [String? plural]) =>
     count == 1 ? singular : (plural ?? '${singular}s');

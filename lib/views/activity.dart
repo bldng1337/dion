@@ -521,16 +521,17 @@ class _ActivityViewState extends State<ActivityView>
     if (index == 0) _lastDay = null;
     final str = locate<Database>().getActivities(index, 10);
     await for (final e in str) {
-      // The whole date: the day of month alone merged e.g. Jan 5 and Feb 5.
-      final day = DateTime(e.time.year, e.time.month, e.time.day);
+      // The whole local date: the day of month alone merged e.g. Jan 5 and
+      // Feb 5, and the stored UTC date splits days at UTC midnight.
+      final local = e.time.toLocal();
+      final day = DateTime(local.year, local.month, local.day);
       if (day != _lastDay) {
         _lastDay = day;
-        final time = e.time.date;
         final dur = await locate<Database>().getActivityDuration(
-          time,
-          const Duration(days: 1),
+          day,
+          DateTime(day.year, day.month, day.day + 1).difference(day),
         );
-        yield DateHeader(e.time, dur);
+        yield DateHeader(day, dur);
       }
       yield await ActivityItem.getActionItem(e);
     }

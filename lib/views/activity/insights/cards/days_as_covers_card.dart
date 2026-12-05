@@ -95,7 +95,7 @@ class DaysAsCoversCard extends InsightCard<DaysAsCoversData> {
                   ),
                   const SizedBox(height: DionSpacing.xs),
                   Text(
-                    Moment(day.toLocal()).format('dd'),
+                    Moment(localDateOf(day)).format('dd'),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.clip,

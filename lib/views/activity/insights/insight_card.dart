@@ -66,7 +66,7 @@ class InsightContext {
     );
   }
 
-  /// UTC day key of [now].
+  /// Day key of [now].
   DateTime get today => dayKeyOf(now);
 
   /// The saved library row for [activity]'s entry when there is one,
@@ -78,25 +78,31 @@ class InsightContext {
   Iterable<EpisodeActivity> activitiesSince(DateTime start) =>
       activities.where((a) => !a.time.isBefore(start));
 
-  /// UTC-midnight key of a point in time, matching how [dailyTotals] and the
-  /// heatmap group days.
+  /// Key of the local calendar day [time] falls on, matching how
+  /// [dailyTotals] and the heatmap group days. Stored as UTC midnight of that
+  /// date so keys stay a whole day apart across daylight saving changes.
   static DateTime dayKeyOf(DateTime time) {
-    final utc = time.toUtc();
-    return DateTime.utc(utc.year, utc.month, utc.day);
+    final local = time.toLocal();
+    return DateTime.utc(local.year, local.month, local.day);
   }
 
-  /// Monday on or before [time]'s UTC day.
+  /// Monday on or before [time]'s day.
   static DateTime weekStartOf(DateTime time) {
     final day = dayKeyOf(time);
     return day.subtract(Duration(days: day.weekday - DateTime.monday));
   }
 
+  /// Whether [activity] falls on a day key in [start, end).
+  static bool _onDays(EpisodeActivity activity, DateTime start, DateTime end) {
+    final day = dayKeyOf(activity.time);
+    return !day.isBefore(start) && day.isBefore(end);
+  }
+
+  /// Measured time on the day keys in [start, end).
   Duration totalIn(DateTime start, DateTime end) {
     var total = Duration.zero;
     for (final activity in activities) {
-      if (!activity.time.isBefore(start) && activity.time.isBefore(end)) {
-        total += activity.duration;
-      }
+      if (_onDays(activity, start, end)) total += activity.duration;
     }
     return total;
   }
@@ -107,7 +113,7 @@ class InsightContext {
   Map<String, Duration> verbsIn(DateTime start, DateTime end) {
     final byVerb = <String, Duration>{};
     for (final activity in activities) {
-      if (!activity.time.isBefore(start) && activity.time.isBefore(end)) {
+      if (_onDays(activity, start, end)) {
         final verb = activity.entry.mediaType.activityVerb;
         byVerb[verb] = (byVerb[verb] ?? Duration.zero) + activity.duration;
       }

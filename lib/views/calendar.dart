@@ -247,7 +247,10 @@ class _MonthData {
   Duration durationFor(DateTime day) =>
       _durationByDay[_dayKey(day)] ?? Duration.zero;
 
-  static DateTime _dayKey(DateTime d) => DateTime(d.year, d.month, d.day);
+  static DateTime _dayKey(DateTime d) {
+    final local = d.toLocal();
+    return DateTime(local.year, local.month, local.day);
+  }
 }
 
 class _MonthSelector extends StatelessWidget {

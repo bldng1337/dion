@@ -703,6 +703,8 @@ WHERE
     return Duration(seconds: (dbres as num).toInt());
   }
 
+  /// Measured time per local calendar day, keyed by UTC midnight of that
+  /// date. Grouped here rather than in the query, which only knows UTC days.
   Future<Map<DateTime, Duration>> getDailyActivityDurations({
     DateTime? startDate,
     int days = 365,
@@ -713,57 +715,33 @@ WHERE
 
     final [res] = await db.query(
       '''
-SELECT time::format(time, '%Y-%m-%d') AS dayStr, math::sum(duration) AS totalDuration
+SELECT time, duration
 FROM activity
 WHERE
   time >= \$start AND
   time <= \$end AND
   duration > 0
-GROUP BY dayStr
-ORDER BY dayStr ASC
 '''
           .trim(),
       vars: {'start': start, 'end': end},
     );
 
     final Map<DateTime, Duration> result = {};
-
-    // Handle the result array
     if (res is! List) {
       logger.e('Expected result to be a list, got: ${res.runtimeType}');
       return result;
     }
-
     for (final row in res) {
-      if (row is! Map) {
-        logger.e('Expected row to be a map, got: ${row.runtimeType}');
-        continue;
-      }
-
-      final dayStr = row['dayStr'] as String?;
-      final totalDuration = row['totalDuration'];
-
-      if (dayStr == null) {
-        logger.w('Skipping row with null dayStr');
-        continue;
-      }
-      final parts = dayStr.split('-');
-      final day = DateTime.utc(
-        int.parse(parts[0]),
-        int.parse(parts[1]),
-        int.parse(parts[2]),
-      );
-      if (totalDuration is Duration) {
-        result[day] = totalDuration;
-        continue;
-      }
-      if (totalDuration is num) {
-        result[day] = Duration(seconds: totalDuration.toInt());
-        continue;
-      }
-      result[day] = Duration.zero;
+      if (row is! Map || row['time'] is! DateTime) continue;
+      final local = (row['time'] as DateTime).toLocal();
+      final day = DateTime.utc(local.year, local.month, local.day);
+      final duration = switch (row['duration']) {
+        final Duration d => d,
+        final num seconds => Duration(seconds: seconds.toInt()),
+        _ => Duration.zero,
+      };
+      result[day] = (result[day] ?? Duration.zero) + duration;
     }
-
     return result;
   }
 
