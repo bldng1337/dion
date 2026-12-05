@@ -69,13 +69,6 @@ class _ExtensionManagerState extends State<ExtensionManager> {
         ),
       );
     }
-    if (loading) {
-      return NavScaff(
-        title: const DionTextScroll('Manage Extensions'),
-        destination: homedestinations,
-        child: const Center(child: DionProgressBar()),
-      );
-    }
     final sourceExt = locate<src.ExtensionService>();
 
     return NavScaff(
@@ -213,16 +206,25 @@ class _ExtensionManagerState extends State<ExtensionManager> {
         ),
       ],
       destination: homedestinations,
-      child: DionTabBar(
-        tabs: [
-          DionTab(
-            child: const ExtensionList(),
-            tab: const Text('Installed').paddingAll(6),
+      // Overlaid rather than swapped in, so the tabs keep their state.
+      child: Stack(
+        children: [
+          DionTabBar(
+            tabs: [
+              DionTab(
+                child: const ExtensionList(),
+                tab: const Text('Installed').paddingAll(6),
+              ),
+              DionTab(
+                child: const ExtensionCatalog(),
+                tab: const Text('Available').paddingAll(6),
+              ),
+            ],
           ),
-          DionTab(
-            child: const ExtensionCatalog(),
-            tab: const Text('Available').paddingAll(6),
-          ),
+          if (loading)
+            const Positioned.fill(
+              child: AbsorbPointer(child: Center(child: DionProgressBar())),
+            ),
         ],
       ),
     );
