@@ -63,6 +63,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
   final ValueNotifier<int> subtitleIndex = ValueNotifier(0);
   Source_Video? currentVideo;
   final ValueNotifier<int> streamIndex = ValueNotifier(0);
+  bool _restoringStream = false;
   Object? exception;
 
   bool loading = true;
@@ -153,6 +154,17 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
         Duration startduration = Duration.zero;
         if (prog != null && prog.length > 1) {
           startduration = Duration(milliseconds: int.tryParse(prog[1]) ?? 0);
+          final savedStream = int.tryParse(prog[0]);
+          if (savedStream != null &&
+              savedStream >= 0 &&
+              savedStream < currentVideo!.sources.length &&
+              savedStream != streamIndex.value) {
+            // Opened below with the saved position, not by the stream
+            // switch observer.
+            _restoringStream = true;
+            streamIndex.value = savedStream;
+            _restoringStream = false;
+          }
         }
         if (currentVideo!.sources.isEmpty) {
           setState(() {
@@ -198,7 +210,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
     Observer(
       () async {
         final video = currentVideo;
-        if (video == null) return;
+        if (video == null || _restoringStream) return;
         loading = true;
         final startduration = player.state.position;
         final stream = video.sources[getStreamIndex()];
@@ -296,9 +308,8 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
           }
           if (loading) return;
           SessionData.of(context)?.manager.keepSessionAlive();
-          final playlistindex = player.state.playlist.index;
           widget.source.episode.data.progress =
-              '$playlistindex:${event.inMilliseconds}';
+              '${getStreamIndex()}:${event.inMilliseconds}';
           final duration = player.state.duration;
           if (widget.source.episode.hasnext &&
               duration > Duration.zero &&
