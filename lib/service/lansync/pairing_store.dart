@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:dionysos/utils/log.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
@@ -96,14 +97,23 @@ class PairingStore extends ChangeNotifier {
       _devices = const [];
       return;
     }
+    List<dynamic> list;
     try {
-      final list = jsonDecode(raw) as List<dynamic>;
-      _devices = list
-          .map((e) => PairedDevice.fromJson(e as Map<String, dynamic>))
-          .toList(growable: false);
-    } catch (_) {
-      _devices = const [];
+      list = jsonDecode(raw) as List<dynamic>;
+    } catch (e) {
+      logger.w('Stored pairings are unreadable', error: e);
+      list = const [];
     }
+    // One by one: a malformed entry must not unpair every other device.
+    final devices = <PairedDevice>[];
+    for (final item in list) {
+      try {
+        devices.add(PairedDevice.fromJson(item as Map<String, dynamic>));
+      } catch (e) {
+        logger.w('Skipping an unreadable paired device', error: e);
+      }
+    }
+    _devices = List.unmodifiable(devices);
     notifyListeners();
   }
 
