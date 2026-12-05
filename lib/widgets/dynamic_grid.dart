@@ -681,7 +681,8 @@ class _DynamicGridState<T> extends State<DynamicGrid<T>>
 
   @override
   Future<void> loadMore() async {
-    while (shouldrequest) {
+    // The page may be left while a request is in flight.
+    while (mounted && shouldrequest) {
       await widget.controller.requestMore();
     }
   }
@@ -875,7 +876,8 @@ class _DynamicListState<T> extends State<DynamicList<T>>
 
   @override
   Future<void> loadMore() async {
-    while (shouldrequest) {
+    // The page may be left while a request is in flight.
+    while (mounted && shouldrequest) {
       await widget.controller.requestMore();
     }
   }
@@ -1025,7 +1027,8 @@ class _DynamicListSeperatedState<T> extends State<DynamicListSeperated<T>>
 
   @override
   Future<void> loadMore() async {
-    while (shouldrequest) {
+    // The page may be left while a request is in flight.
+    while (mounted && shouldrequest) {
       await widget.controller.requestMore();
     }
   }
