@@ -35,7 +35,7 @@ void main() {
   });
 
   test('profiles stored before settings existed load without them', () {
-    final decoded = SearchProfile.fromJson({
+    final decoded = SearchProfile.fromJson(const {
       'id': '1',
       'name': 'Old',
       'enabled': ['ext'],
