@@ -76,7 +76,7 @@ Future<void> attachAutoAddExtensions(EntrySaved entry) async {
 
 Future<List<EntrySaved>> _entriesWhere(
   bool Function(EntrySaved entry) test,
-) async {
+) {
   return locate<Database>().getAllEntries().where(test).toList();
 }
 
