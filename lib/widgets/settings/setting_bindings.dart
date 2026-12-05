@@ -1,8 +1,30 @@
+import 'package:dionysos/data/settings/appsettings.dart';
 import 'package:dionysos/data/settings/binding.dart';
 import 'package:dionysos/data/settings/settings.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/widgets/buttons/textbutton.dart';
+import 'package:dionysos/widgets/dialog.dart';
 import 'package:dionysos/widgets/settings/binding_capture.dart';
 import 'package:flutter/material.dart';
+
+/// The other binding settings of the same screen: their preference keys share
+/// the prefix (`audiobook.bindings.*`), and one input can only do one thing.
+Iterable<Setting<List<InputBinding>, dynamic>> _siblingBindings(
+  Setting<List<InputBinding>, dynamic> setting,
+) sync* {
+  final metadata = setting.metadata;
+  if (metadata is! PreferenceBindingListMetaData) return;
+  final prefix = metadata.id.substring(0, metadata.id.lastIndexOf('.') + 1);
+  for (final other in preferenceCollection.settings) {
+    final otherMeta = other.metadata;
+    if (identical(other, setting) ||
+        otherMeta is! PreferenceBindingListMetaData ||
+        !otherMeta.id.startsWith(prefix)) {
+      continue;
+    }
+    yield other as Setting<List<InputBinding>, dynamic>;
+  }
+}
 
 class SettingBindings extends StatelessWidget {
   final String title;
@@ -10,16 +32,50 @@ class SettingBindings extends StatelessWidget {
   final IconData? icon;
   final Setting<List<InputBinding>, dynamic> setting;
 
-  final List<InputBinding> Function()? conflictingBindings;
-
   const SettingBindings({
     super.key,
     required this.title,
     required this.setting,
     this.description,
     this.icon,
-    this.conflictingBindings,
   });
+
+  /// Whether [captured] may be added; asks to move it when another action
+  /// on the same screen already uses it.
+  Future<bool> _claim(BuildContext context, InputBinding captured) async {
+    final holders = _siblingBindings(setting)
+        .where((s) => s.value.any((b) => b.identifier == captured.identifier))
+        .toList();
+    if (holders.isEmpty) return true;
+    final move = await showDialog<bool>(
+      context: context,
+      builder: (context) => DionAlertDialog(
+        title: const Text('Already in use'),
+        content: const Text(
+          'This input is bound to another action here. Move it to this one?',
+        ),
+        actions: [
+          DionTextbutton(
+            type: ButtonType.ghost,
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          DionTextbutton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Move'),
+          ),
+        ],
+      ),
+    );
+    if (move != true) return false;
+    for (final holder in holders) {
+      holder.value = [
+        for (final b in holder.value)
+          if (b.identifier != captured.identifier) b,
+      ];
+    }
+    return true;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -41,7 +97,8 @@ class SettingBindings extends StatelessWidget {
             if (values.any((b) => b.identifier == captured.identifier)) {
               return; // already bound to this action — ignore
             }
-            setting.value = [...values, captured];
+            if (!context.mounted || !await _claim(context, captured)) return;
+            setting.value = [...setting.value, captured];
           },
         );
         if (description != null) {
