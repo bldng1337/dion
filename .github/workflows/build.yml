@@ -176,10 +176,14 @@ jobs:
           flutter build apk --${{ matrix.build_mode }} --split-per-abi --verbose
       - name: Sign APK
         if: matrix.os == 'ubuntu-latest'
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          echo "${{ secrets.KEYSTORE }}" | base64 -d > android/keystore.jks
-          echo "${{ secrets.KEY_PASSWORD }}" > android/keypass
-          echo "${{ secrets.KEYSTORE_PASSWORD }}" > android/storepass
+          printf '%s' "$KEYSTORE" | base64 -d > android/keystore.jks
+          printf '%s' "$KEY_PASSWORD" > android/keypass
+          printf '%s' "$KEYSTORE_PASSWORD" > android/storepass
           for apk in build/app/outputs/flutter-apk/app-*.apk; do
             $ANDROID_HOME/build-tools/34.0.0/apksigner sign --ks android/keystore.jks --key-pass file:android/keypass --ks-pass file:android/storepass --ks-key-alias dion --verbose "$apk"
             $ANDROID_HOME/build-tools/34.0.0/apksigner verify --print-certs --verbose "$apk"
