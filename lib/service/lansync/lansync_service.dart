@@ -236,21 +236,34 @@ class LanSyncService extends ChangeNotifier {
   }
 
   void _mergePeers() {
-    final byId = <String, DiscoveredPeer>{
-      for (final peer in tailnet.peers.value) peer.deviceId: peer,
-      for (final peer in discovery.peers.value) peer.deviceId: peer,
-    };
+    // Advertised ids are not authenticated: another device can claim a
+    // paired one's id, so it must not shadow the one holding its key.
+    final byId = <String, DiscoveredPeer>{};
+    for (final peer in [...tailnet.peers.value, ...discovery.peers.value]) {
+      final current = byId[peer.deviceId];
+      if (current == null ||
+          !_matchesPairing(current) ||
+          _matchesPairing(peer)) {
+        byId[peer.deviceId] = peer;
+      }
+    }
     peers.value = byId.values.toList(growable: false);
   }
 
-  PeerTransport? onlineVia(String deviceId) =>
-      peers.value.where((p) => p.deviceId == deviceId).firstOrNull?.transport;
+  bool _matchesPairing(DiscoveredPeer peer) =>
+      pairingStore.byId(peer.deviceId)?.fingerprint == peer.fingerprint;
+
+  PeerTransport? onlineVia(String deviceId) => peers.value
+      .where((p) => p.deviceId == deviceId && _matchesPairing(p))
+      .firstOrNull
+      ?.transport;
 
   bool isOnline(String deviceId) => onlineVia(deviceId) != null;
 
   List<OnlinePeer> onlinePeers() => [
     for (final p in peers.value)
-      if (pairingStore.byId(p.deviceId) case final PairedDevice paired)
+      if (pairingStore.byId(p.deviceId) case final PairedDevice paired
+          when paired.fingerprint == p.fingerprint)
         OnlinePeer(device: paired, httpUrl: p.httpUrl),
   ];
 
