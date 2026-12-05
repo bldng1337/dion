@@ -386,7 +386,7 @@ class _TaskRow extends StatelessWidget {
                 DionIconbutton(
                   icon: const Icon(Icons.refresh, size: 20),
                   tooltip: 'Retry',
-                  onPressed: task.run,
+                  onPressed: task.retry,
                 ),
                 DionIconbutton(
                   icon: const Icon(Icons.delete_outline, size: 20),

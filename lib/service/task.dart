@@ -122,6 +122,22 @@ abstract class Task extends ChangeNotifier {
     error = null;
   }
 
+  /// Queues a failed task again. It starts when its queue has a free slot,
+  /// like any other queued task, instead of running past the limit.
+  void retry() {
+    if (running || error == null) return;
+    error = null;
+    notifyListeners();
+    final mngr = locate<TaskManager>();
+    if (category == null) {
+      run();
+      return;
+    }
+    mngr
+      ..update()
+      ..notifyListeners();
+  }
+
   void run() {
     if (running) return;
     _cancelRequested = false;
