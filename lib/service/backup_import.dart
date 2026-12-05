@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -76,27 +77,33 @@ Future<BackupImportResult?> importBackup(
   Uint8List bytes, {
   required DionRestoreConfirmation confirm,
 }) async {
-  if (isGzip(bytes)) return importForeignBackup(parseTachiyomiBackup(bytes));
+  // Off the UI isolate: these files come from other apps, and a crafted one
+  // can take long to decode.
+  final foreign = await Isolate.run(() => _parseForeignBackup(bytes));
+  if (foreign != null) return importForeignBackup(foreign);
+  final archive = ZipDecoder().decodeBytes(bytes);
+  final choice = await confirm(inspectBackup(archive));
+  if (choice == null) return null;
+  final skipped = await applyBackup(
+    archive,
+    restoreRepositories: choice.repositories,
+    restoreExtensionSettings: choice.extensionSettings,
+  );
+  return BackupImportResult(app: 'dion', skipped: skipped);
+}
+
+/// The foreign backup in [bytes], or `null` for a dion backup.
+ForeignBackup? _parseForeignBackup(Uint8List bytes) {
+  if (isGzip(bytes)) return parseTachiyomiBackup(bytes);
   final Archive archive;
   try {
     archive = ZipDecoder().decodeBytes(bytes);
   } on Object {
     // Neither gzip nor zip: an uncompressed protobuf backup.
-    return importForeignBackup(parseTachiyomiBackup(bytes));
+    return parseTachiyomiBackup(bytes);
   }
-  if (archive.findFile('dionmeta.json') != null) {
-    final choice = await confirm(inspectBackup(archive));
-    if (choice == null) return null;
-    final skipped = await applyBackup(
-      archive,
-      restoreRepositories: choice.repositories,
-      restoreExtensionSettings: choice.extensionSettings,
-    );
-    return BackupImportResult(app: 'dion', skipped: skipped);
-  }
-  if (isLnReaderBackup(archive)) {
-    return importForeignBackup(parseLnReaderBackup(archive));
-  }
+  if (archive.findFile('dionmeta.json') != null) return null;
+  if (isLnReaderBackup(archive)) return parseLnReaderBackup(archive);
   throw const FormatException('Not a recognised backup file');
 }
 

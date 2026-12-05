@@ -1,6 +1,7 @@
+import 'dart:io';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:archive/archive.dart';
 import 'package:dionysos/data/backup/foreign.dart';
 import 'package:dionysos/data/backup/protobuf.dart';
 import 'package:rdion_runtime/rdion_runtime.dart' show MediaType, ReleaseStatus;
@@ -58,12 +59,43 @@ abstract final class _Chapter {
 bool isGzip(Uint8List bytes) =>
     bytes.length > 2 && bytes[0] == 0x1f && bytes[1] == 0x8b;
 
+/// Inflates in small steps so an oversized backup is refused once it passes
+/// [maxForeignBackupBytes], instead of after it was inflated completely.
+Uint8List _gunzip(Uint8List bytes) {
+  const step = 8 * 1024;
+  final out = _CappedSink(maxForeignBackupBytes);
+  final input = gzip.decoder.startChunkedConversion(out);
+  for (var start = 0; start < bytes.length; start += step) {
+    input.add(
+      Uint8List.sublistView(bytes, start, math.min(start + step, bytes.length)),
+    );
+  }
+  input.close();
+  return out.builder.takeBytes();
+}
+
+class _CappedSink implements Sink<List<int>> {
+  final int limit;
+  final BytesBuilder builder = BytesBuilder(copy: false);
+
+  _CappedSink(this.limit);
+
+  @override
+  void add(List<int> data) {
+    if (builder.length + data.length > limit) {
+      throw FormatException('Backup is larger than $limit bytes unpacked');
+    }
+    builder.add(data);
+  }
+
+  @override
+  void close() {}
+}
+
 /// Parses a Mihon, Aniyomi or Tsundoku backup (`.tachibk`, `.proto.gz`),
 /// gzipped or not.
 ForeignBackup parseTachiyomiBackup(Uint8List bytes) {
-  final raw = isGzip(bytes)
-      ? Uint8List.fromList(const GZipDecoder().decodeBytes(bytes))
-      : bytes;
+  final raw = isGzip(bytes) ? _gunzip(bytes) : bytes;
   final backup = ProtoMessage.decode(raw);
 
   final sourceNames = <int, String>{

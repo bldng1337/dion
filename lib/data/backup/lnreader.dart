@@ -19,11 +19,14 @@ bool isLnReaderBackup(Archive archive) =>
     archive.files.any((file) => file.name.startsWith(_novelDir));
 
 /// Parses an LNReader backup archive.
-ForeignBackup parseLnReaderBackup(Archive archive) {
+ForeignBackup parseLnReaderBackup(Archive archive) => _parse(archive);
+
+ForeignBackup _parse(Archive archive, {bool nested = false}) {
   if (!archive.files.any((file) => file.name.startsWith(_novelDir))) {
-    final nested = archive.findFile(_dataArchive);
-    if (nested != null) {
-      return parseLnReaderBackup(ZipDecoder().decodeBytes(nested.content));
+    final inner = archive.findFile(_dataArchive);
+    // LNReader nests its data once; deeper nesting is not a real backup.
+    if (inner != null && !nested) {
+      return _parse(ZipDecoder().decodeBytes(_content(inner)), nested: true);
     }
   }
 
@@ -155,7 +158,14 @@ int _chapterOrder(Map<String, dynamic> a, Map<String, dynamic> b) {
 }
 
 dynamic _decode(ArchiveFile file) =>
-    json.decode(utf8.decode(file.content, allowMalformed: true));
+    json.decode(utf8.decode(_content(file), allowMalformed: true));
+
+List<int> _content(ArchiveFile file) {
+  if (file.size > maxForeignBackupBytes) {
+    throw FormatException('${file.name} is too large to import');
+  }
+  return file.content;
+}
 
 /// Older exports store booleans as 0/1.
 bool _bool(dynamic value) => switch (value) {

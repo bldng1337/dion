@@ -1,5 +1,9 @@
 import 'package:rdion_runtime/rdion_runtime.dart' show MediaType, ReleaseStatus;
 
+/// The most a foreign backup, or one file inside it, may decompress to. They
+/// come from other apps, so a crafted one must not exhaust memory.
+const maxForeignBackupBytes = 256 * 1024 * 1024;
+
 /// A library read from another app's backup, before it is mapped onto the
 /// extensions installed in dion.
 class ForeignBackup {
