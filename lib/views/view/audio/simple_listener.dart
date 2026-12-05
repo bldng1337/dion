@@ -321,9 +321,11 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
     if (player == null) return;
     final target = player.state.position + Duration(milliseconds: milliseconds);
     final duration = player.state.duration;
+    // An unknown duration (still loading) is zero; clamping to it would jump
+    // to the start.
     final clamped = target < Duration.zero
         ? Duration.zero
-        : target > duration
+        : duration > Duration.zero && target > duration
         ? duration
         : target;
     player.seek(clamped);
