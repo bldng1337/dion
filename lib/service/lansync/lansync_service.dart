@@ -76,6 +76,10 @@ class LanSyncService extends ChangeNotifier {
     );
     // When a pairing is added/removed on this side, rebuild the trust store so mTLS accepts the peer.
     server.onPairingChanged = server.restart;
+    server.onPortChanged = (port) {
+      discovery.port = port;
+      unawaited(_readvertise());
+    };
     server.extensionLister = listInstalledExtensions;
     server.extensionInstaller = _installRequestedByPeer;
     client = LanSyncClient(identity);
@@ -172,12 +176,14 @@ class LanSyncService extends ChangeNotifier {
     await DeviceIdentity.saveName(name);
     notifyListeners();
     // The name is part of the mDNS registration, so it has to be redone.
-    await _bringUpLock.run(() async {
-      if (!discovery.isAdvertising) return;
-      await discovery.stopAdvertising();
-      await discovery.startAdvertising();
-    });
+    await _readvertise();
   }
+
+  Future<void> _readvertise() => _bringUpLock.run(() async {
+    if (!discovery.isAdvertising) return;
+    await discovery.stopAdvertising();
+    await discovery.startAdvertising();
+  });
 
   void _applySyncMode() {
     unawaited(settings.sync.mode.value == SyncMode.lan ? enable() : disable());

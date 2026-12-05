@@ -90,6 +90,10 @@ class LanSyncServer {
   /// non-structural changes such as [PairingStore.markSynced].
   Future<void> Function()? onPairingChanged;
 
+  /// Invoked when [restart] had to bind a different port than before, so the
+  /// advertisement can follow.
+  void Function(int port)? onPortChanged;
+
   /// Lists the locally installed extensions for a paired peer asking through
   /// `POST /extensions/list`. Returns an empty list until wired up.
   Future<List<ExtensionSyncInfo>> Function()? extensionLister;
@@ -159,7 +163,15 @@ class LanSyncServer {
   Future<void> restart() => _lifecycle.run(() async {
     final boundPort = _server?.port;
     await _stop();
-    await _start(port: boundPort ?? 0);
+    try {
+      await _start(port: boundPort ?? 0);
+    } on SocketException catch (e) {
+      if (boundPort == null) rethrow;
+      // Something took the port in between; any port beats staying down
+      // while the service still reports running.
+      logger.w('LAN sync server: port $boundPort is taken', error: e);
+      onPortChanged?.call(await _start());
+    }
   });
 
   Future<void> stop() => _lifecycle.run(_stop);
