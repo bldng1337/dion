@@ -16,7 +16,7 @@ extension FutureOrExtension<T> on FutureOr<T> {
 }
 
 class Completable<T> implements Completer<T> {
-  late Future<T>? _future;
+  final Completer<T> _completer = Completer<T>();
   T? _value;
   Object? _error;
   StackTrace? _stackTrace;
@@ -32,24 +32,25 @@ class Completable<T> implements Completer<T> {
     }
     _complete = true;
     if (value is Future<T>) {
-      _future = value.then(
+      // Registered before the completer listens, so the state is already
+      // set when awaiters of [future] resume.
+      value.then(
         (v) {
           _value = v;
           _resolved = true;
-          return v;
         },
         onError: (Object e, StackTrace s) {
           _error = e;
           _stackTrace = s;
           _resolved = true;
-          throw e;
         },
       );
+      _completer.complete(value);
       return;
     }
     _value = value;
     _resolved = true;
-    _future = Future.value(value);
+    _completer.complete(value);
   }
 
   @override
@@ -61,8 +62,8 @@ class Completable<T> implements Completer<T> {
     _resolved = true;
     _error = error;
     _stackTrace = stackTrace;
-    _future = Future.error(error, stackTrace);
     _value = null;
+    _completer.completeError(error, stackTrace);
   }
 
   /// The resolved value, if completed successfully with a synchronous value.
@@ -75,7 +76,7 @@ class Completable<T> implements Completer<T> {
   StackTrace? get stackTrace => _stackTrace;
 
   @override
-  Future<T> get future => _future!;
+  Future<T> get future => _completer.future;
 
   @override
   bool get isCompleted => _complete;
