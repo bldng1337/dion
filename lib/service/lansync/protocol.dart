@@ -111,24 +111,36 @@ class DeviceInfo {
 }
 
 /// Body of the [/pair/init] request (A => B) and [/pair/init] response (B => A).
-/// On the response [sessionId] identifies the pairing session B created so A
-/// can later confirm it; [info] is B's [DeviceInfo].
 ///
-/// On the request, [signature] is the initiator's RSA signature over
-/// `canonicalPairingTbs(info)` — proof that the sender holds the private key
-/// for [DeviceInfo.certPem], since the pairing client does not present a TLS
-/// client certificate. Absent on the response.
+/// On the request, [commitment] is A's commitment to its pairing nonce (see
+/// `pairingCommitment`), and [signature] is A's RSA signature over
+/// `canonicalPairingTbs(info, commitment)`: proof that the sender holds the
+/// private key for [DeviceInfo.certPem], since the pairing client does not
+/// present a TLS client certificate.
+///
+/// On the response, [sessionId] identifies the pairing session B created,
+/// [nonce] is B's pairing nonce (base64) and [info] is B's [DeviceInfo].
 class PairInitMessage {
   final DeviceInfo info;
   final String? sessionId;
   final String? signature;
+  final String? commitment;
+  final String? nonce;
 
-  const PairInitMessage({required this.info, this.sessionId, this.signature});
+  const PairInitMessage({
+    required this.info,
+    this.sessionId,
+    this.signature,
+    this.commitment,
+    this.nonce,
+  });
 
   Map<String, dynamic> toJson() => {
     'info': info.toJson(),
     if (sessionId != null) 'sessionId': sessionId,
     if (signature != null) 'signature': signature,
+    if (commitment != null) 'commitment': commitment,
+    if (nonce != null) 'nonce': nonce,
   };
 
   factory PairInitMessage.fromJson(Map<String, dynamic> json) =>
@@ -136,12 +148,33 @@ class PairInitMessage {
         info: DeviceInfo.fromJson(json['info'] as Map<String, dynamic>),
         sessionId: json['sessionId'] as String?,
         signature: json['signature'] as String?,
+        commitment: json['commitment'] as String?,
+        nonce: json['nonce'] as String?,
       );
 
   String encode() => jsonEncode(toJson());
 
   factory PairInitMessage.decode(String body) =>
       PairInitMessage.fromJson(jsonDecode(body) as Map<String, dynamic>);
+}
+
+/// Body of the [/pair/reveal] request (A => B): A opens the commitment it sent
+/// on [/pair/init] once it has B's nonce, and both sides can show the code.
+class PairRevealMessage {
+  final String sessionId;
+  final String nonce;
+
+  const PairRevealMessage({required this.sessionId, required this.nonce});
+
+  Map<String, dynamic> toJson() => {'sessionId': sessionId, 'nonce': nonce};
+
+  factory PairRevealMessage.fromJson(Map<String, dynamic> json) =>
+      PairRevealMessage(
+        sessionId: json['sessionId'] as String,
+        nonce: json['nonce'] as String,
+      );
+
+  String encode() => jsonEncode(toJson());
 }
 
 /// Body of the [/pair/confirm] request (A => B).

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:basic_utils/basic_utils.dart';
+import 'package:dionysos/service/lansync/crypto_util.dart';
 import 'package:dionysos/service/lansync/identity.dart';
 import 'package:dionysos/service/lansync/pairing_store.dart';
 import 'package:dionysos/service/lansync/protocol.dart';
@@ -65,7 +66,7 @@ void main() {
     test('sign/verify roundtrip over canonical pairing TBS', () {
       final id = _makeIdentity('signer');
       final info = id.toInfo();
-      final tbs = canonicalPairingTbs(info);
+      final tbs = canonicalPairingTbs(info, 'commitment');
       final sig = signPayload(id.privateKeyPem, tbs);
       expect(verifyPayload(id.certPem, tbs, sig), isTrue);
     });
@@ -73,7 +74,7 @@ void main() {
     test('verification fails for tampered data', () {
       final id = _makeIdentity('signer');
       final info = id.toInfo();
-      final tbs = canonicalPairingTbs(info);
+      final tbs = canonicalPairingTbs(info, 'commitment');
       final sig = signPayload(id.privateKeyPem, tbs);
       final tampered = Uint8List.fromList([...tbs, 1]);
       expect(verifyPayload(id.certPem, tampered, sig), isFalse);
@@ -82,7 +83,7 @@ void main() {
     test('verification fails for a foreign cert', () {
       final a = _makeIdentity('a');
       final b = _makeIdentity('b');
-      final tbs = canonicalPairingTbs(a.toInfo());
+      final tbs = canonicalPairingTbs(a.toInfo(), 'commitment');
       final sig = signPayload(a.privateKeyPem, tbs);
       expect(verifyPayload(b.certPem, tbs, sig), isFalse);
     });
@@ -92,14 +93,35 @@ void main() {
     });
   });
 
+  group('pairing code', () {
+    test('depends on both nonces', () {
+      final a = pairingNonce();
+      final b = pairingNonce();
+      String code(Uint8List initiator, Uint8List responder) => sasCodeString(
+        initiatorFingerprint: 'aa',
+        responderFingerprint: 'bb',
+        initiatorNonce: initiator,
+        responderNonce: responder,
+      );
+      expect(code(a, b), code(a, b));
+      final codes = {
+        for (var i = 0; i < 20; i++) code(a, pairingNonce()),
+        for (var i = 0; i < 20; i++) code(pairingNonce(), b),
+      };
+      expect(codes.length, greaterThan(30));
+    });
+  });
+
   group('pairing handshake (loopback TLS)', () {
     late DeviceIdentity initiator;
     late DeviceIdentity responder;
     late PairingStore responderStore;
     late LanSyncServer server;
     late int port;
+    String? responderCode;
 
     setUp(() async {
+      responderCode = null;
       initiator = _makeIdentity('initiator');
       responder = _makeIdentity('responder');
       responderStore = PairingStore(storage: _MemoryStore());
@@ -107,7 +129,10 @@ void main() {
       server = LanSyncServer(
         identity: responder,
         pairingStore: responderStore,
-        onPairingRequest: (_, _, _, _) async => true,
+        onPairingRequest: (_, _, sas, _) async {
+          responderCode = sas;
+          return true;
+        },
         syncRepo: _FakeSyncRepo(),
       );
       // onPairingChanged triggers restart(); wire it up like the service does.
@@ -121,11 +146,17 @@ void main() {
 
     test('happy path: pairWithoutClientCert completes and persists', () async {
       final client = LanSyncClient(initiator);
+      String? initiatorCode;
       final paired = await client.pairWith(
         DiscoveredPeerOrAddress.fromAddress(InternetAddress.loopbackIPv4, port),
-        (_, _, _) async => true,
+        (_, _, sas) async {
+          initiatorCode = sas;
+          return true;
+        },
       );
       expect(paired, isNotNull);
+      expect(initiatorCode, isNotNull);
+      expect(initiatorCode, responderCode);
       expect(paired!.deviceId, responder.deviceId);
       // The fingerprint the initiator recorded is the responder's real cert fp.
       expect(paired.fingerprint, responder.fingerprint);
@@ -152,7 +183,13 @@ void main() {
       );
       req.headers.contentType = ContentType.json;
       req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
-      req.write(PairInitMessage(info: info, signature: bogusSig).encode());
+      req.write(
+        PairInitMessage(
+          info: info,
+          signature: bogusSig,
+          commitment: pairingCommitment(pairingNonce()),
+        ).encode(),
+      );
       final res = await req.close();
       expect(res.statusCode, HttpStatus.forbidden);
       http.close(force: true);
@@ -174,20 +211,78 @@ void main() {
         certPem: initiator.certPem,
         fingerprint: 'deadbeef',
       );
+      final commitment = pairingCommitment(pairingNonce());
       final sig = signPayload(
         initiator.privateKeyPem,
-        canonicalPairingTbs(info),
+        canonicalPairingTbs(info, commitment),
       );
       final req = await http.postUrl(
         Uri.parse('https://127.0.0.1:$port/pair/init'),
       );
       req.headers.contentType = ContentType.json;
       req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
-      req.write(PairInitMessage(info: info, signature: sig).encode());
+      req.write(
+        PairInitMessage(
+          info: info,
+          signature: sig,
+          commitment: commitment,
+        ).encode(),
+      );
       final res = await req.close();
       expect(res.statusCode, HttpStatus.forbidden);
       http.close(force: true);
     });
+
+    test(
+      'responder rejects a nonce that does not open the commitment',
+      () async {
+        final http = HttpClient(
+          // An empty trust store is the point: the tests validate the
+          // handshake signatures themselves.
+          // ignore: avoid_redundant_argument_values
+          context: SecurityContext(withTrustedRoots: false),
+        );
+        http.badCertificateCallback = (cert, host, p) => true;
+        Future<HttpClientResponse> post(String path, String body) async {
+          final req = await http.postUrl(
+            Uri.parse('https://127.0.0.1:$port$path'),
+          );
+          req.headers.contentType = ContentType.json;
+          req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
+          req.write(body);
+          return req.close();
+        }
+
+        final info = initiator.toInfo();
+        final commitment = pairingCommitment(pairingNonce());
+        final initRes = await post(
+          '/pair/init',
+          PairInitMessage(
+            info: info,
+            commitment: commitment,
+            signature: signPayload(
+              initiator.privateKeyPem,
+              canonicalPairingTbs(info, commitment),
+            ),
+          ).encode(),
+        );
+        expect(initRes.statusCode, HttpStatus.ok);
+        final init = PairInitMessage.decode(
+          await utf8.decoder.bind(initRes).join(),
+        );
+        final revealRes = await post(
+          '/pair/reveal',
+          PairRevealMessage(
+            sessionId: init.sessionId!,
+            nonce: base64.encode(pairingNonce()),
+          ).encode(),
+        );
+        await revealRes.drain<void>();
+        expect(revealRes.statusCode, HttpStatus.forbidden);
+        expect(responderCode, isNull);
+        http.close(force: true);
+      },
+    );
 
     test('syncWith completes over mTLS against an IP-address peer', () async {
       // This is the regression guard for the hostname-verification bug: the

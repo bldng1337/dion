@@ -97,17 +97,11 @@ class PairingConfirmDialog extends StatelessWidget {
   }
 
   static String _formatFingerprint(String fp) {
-    if (fp.length < 16) return fp;
     final groups = <String>[];
     for (var i = 0; i + 1 < fp.length; i += 2) {
       groups.add(fp.substring(i, i + 2));
     }
-    final joined = groups.join(':');
-    // Show first and last groups with an ellipsis to keep it compact.
-    if (joined.length > 40) {
-      return '${joined.substring(0, 23)}…${joined.substring(joined.length - 16)}';
-    }
-    return joined;
+    return groups.join(':');
   }
 }
 

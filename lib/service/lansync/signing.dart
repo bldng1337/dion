@@ -4,8 +4,16 @@ import 'dart:typed_data';
 import 'package:basic_utils/basic_utils.dart';
 import 'package:dionysos/service/lansync/protocol.dart';
 
-Uint8List canonicalPairingTbs(DeviceInfo info) {
-  return Uint8List.fromList(utf8.encode(jsonEncode(info.toJson())));
+Uint8List canonicalPairingTbs(DeviceInfo info, String commitment) {
+  return Uint8List.fromList(
+    utf8.encode(
+      jsonEncode({
+        'context': 'dion-pair-init-v1',
+        'info': info.toJson(),
+        'commitment': commitment,
+      }),
+    ),
+  );
 }
 
 String signPayload(String privateKeyPem, Uint8List data) {

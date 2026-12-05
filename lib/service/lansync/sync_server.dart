@@ -13,12 +13,21 @@ import 'package:dionysos/utils/log.dart';
 import 'package:metis/adapter/sync/repo.dart';
 import 'package:uuid/uuid.dart';
 
-/// A pending pairing session created by [/pair/init] and consumed by
-/// [/pair/confirm]. Sessions expire after [_kSessionTtl].
+/// A pending pairing session created by [/pair/init], opened by
+/// [/pair/reveal] and consumed by [/pair/confirm]. Sessions expire after
+/// [_kSessionTtl].
 class _PairSession {
   final String sessionId;
   final DeviceInfo peerInfo;
   final String peerFingerprint;
+
+  /// The initiator's commitment to [initiatorNonce], sent before it saw
+  /// [responderNonce].
+  final String commitment;
+  final Uint8List responderNonce;
+
+  /// Set once the initiator revealed a nonce matching [commitment].
+  Uint8List? initiatorNonce;
 
   /// Completes with the local user's answer to the pairing prompt.
   final Completer<bool> decision = Completer();
@@ -37,6 +46,8 @@ class _PairSession {
     required this.sessionId,
     required this.peerInfo,
     required this.peerFingerprint,
+    required this.commitment,
+    required this.responderNonce,
     required this.expires,
   });
 
@@ -56,8 +67,10 @@ typedef PairingPrompt = Future<bool> Function(
 ///
 /// Routes:
 /// - `GET  /info`            open: returns the local [DeviceInfo].
-/// - `POST /pair/init`       open: begins a pairing session, prompts the local
-///   user to accept, returns B's info + sessionId.
+/// - `POST /pair/init`       open: begins a pairing session from the
+///   initiator's nonce commitment, returns B's info, sessionId and nonce.
+/// - `POST /pair/reveal`     open: the initiator opens its commitment; prompts
+///   the local user to accept.
 /// - `POST /pair/confirm`    open: completes a pairing session if the local
 ///   user previously accepted.
 /// - `POST /getSyncData`, `/getSyncPointData`, `/pull`, `/push`,
@@ -230,6 +243,10 @@ class LanSyncServer {
       await _handlePairInit(req);
       return;
     }
+    if (path == '/pair/reveal' && req.method == 'POST') {
+      await _handlePairReveal(req);
+      return;
+    }
     if (path == '/pair/confirm' && req.method == 'POST') {
       await _handlePairConfirm(req);
       return;
@@ -360,11 +377,18 @@ class LanSyncServer {
     }
     final msg = PairInitMessage.fromJson(body);
     final peerInfo = msg.info;
+    final commitment = msg.commitment;
+    if (commitment == null) {
+      await _respond(req, HttpStatus.badRequest, {
+        'error': 'pairing requires a newer version of dion',
+      }, version: dionSyncProtocolVersion);
+      return;
+    }
     // Identity comes from the request body, not a TLS client cert (the pairing
     // client presents none). Require a valid signature over the canonical
     // encoding of the initiator's info, made with the private key matching the
     // cert in the body — this proves the sender holds that key.
-    final tbs = canonicalPairingTbs(peerInfo);
+    final tbs = canonicalPairingTbs(peerInfo, commitment);
     if (msg.signature == null ||
         !verifyPayload(peerInfo.certPem, tbs, msg.signature!)) {
       await _respond(req, HttpStatus.forbidden, {
@@ -394,13 +418,14 @@ class LanSyncServer {
       }, version: dionSyncProtocolVersion);
       return;
     }
-    _promptOpen = true;
 
     final sessionId = const Uuid().v4();
     final session = _PairSession(
       sessionId: sessionId,
       peerInfo: peerInfo,
       peerFingerprint: peerFp,
+      commitment: commitment,
+      responderNonce: pairingNonce(),
       expires: DateTime.now().add(_kSessionTtl),
     );
     _sessions[sessionId] = session;
@@ -408,16 +433,75 @@ class LanSyncServer {
     await _respond(
       req,
       HttpStatus.ok,
-      PairInitMessage(info: _identity.toInfo(), sessionId: sessionId).toJson(),
+      PairInitMessage(
+        info: _identity.toInfo(),
+        sessionId: sessionId,
+        nonce: base64.encode(session.responderNonce),
+      ).toJson(),
       version: dionSyncProtocolVersion,
     );
+  }
 
-    final sas = sasCodeString(_identity.fingerprint, peerFp);
+  Future<void> _handlePairReveal(HttpRequest req) async {
+    final body = await _readJson(req);
+    final PairRevealMessage msg;
+    final Uint8List nonce;
+    try {
+      if (body == null) throw const FormatException('invalid body');
+      msg = PairRevealMessage.fromJson(body);
+      nonce = base64.decode(msg.nonce);
+    } catch (_) {
+      await _respond(req, HttpStatus.badRequest, {
+        'error': 'invalid body',
+      }, version: dionSyncProtocolVersion);
+      return;
+    }
+    final session = _sessions[msg.sessionId];
+    if (session == null || session.isExpired) {
+      await _respond(req, HttpStatus.notFound, {
+        'error': 'session not found',
+      }, version: dionSyncProtocolVersion);
+      return;
+    }
+    if (session.initiatorNonce != null) {
+      await _respond(req, HttpStatus.conflict, {
+        'error': 'session already revealed',
+      }, version: dionSyncProtocolVersion);
+      return;
+    }
+    if (!isValidPairingNonce(nonce) ||
+        pairingCommitment(nonce) != session.commitment) {
+      _sessions.remove(msg.sessionId);
+      await _respond(req, HttpStatus.forbidden, {
+        'error': 'nonce does not match the commitment',
+      }, version: dionSyncProtocolVersion);
+      return;
+    }
+    if (_promptOpen || DateTime.now().isBefore(_promptBlockedUntil)) {
+      _sessions.remove(msg.sessionId);
+      await _respond(req, HttpStatus.tooManyRequests, {
+        'error': 'another pairing request is pending',
+      }, version: dionSyncProtocolVersion);
+      return;
+    }
+    session.initiatorNonce = nonce;
+    _promptOpen = true;
+
+    await _respond(req, HttpStatus.ok, {
+      'status': 'ok',
+    }, version: dionSyncProtocolVersion);
+
+    final sas = sasCodeString(
+      initiatorFingerprint: session.peerFingerprint,
+      responderFingerprint: _identity.fingerprint,
+      initiatorNonce: nonce,
+      responderNonce: session.responderNonce,
+    );
     bool accepted = false;
     try {
       accepted = await _onPairingRequest(
-        peerInfo,
-        peerFp,
+        session.peerInfo,
+        session.peerFingerprint,
         sas,
         session.dismissed,
       );
@@ -441,7 +525,9 @@ class LanSyncServer {
     }
     final msg = PairConfirmMessage.fromJson(body);
     final session = _sessions.remove(msg.sessionId);
-    if (session == null || session.isExpired) {
+    if (session == null ||
+        session.isExpired ||
+        session.initiatorNonce == null) {
       await _respond(
         req,
         HttpStatus.notFound,

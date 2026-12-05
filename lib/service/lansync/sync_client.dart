@@ -67,11 +67,12 @@ class LanSyncClient {
 
   /// Run the initiator side of the pairing handshake against [peer].
   ///
-  /// 1. `POST /pair/init` with our info => B responds with its info + sessionId,
-  ///    and (in parallel) prompts B's user.
-  /// 2. [onPrompt] asks our user (A) to confirm, showing the SAS code derived
-  ///    from the TLS-presented peer fingerprint.
-  /// 3. `POST /pair/confirm`: both sides persist the pairing.
+  /// 1. `POST /pair/init` with our info and a commitment to our nonce => B
+  ///    responds with its info, a sessionId and its nonce.
+  /// 2. `POST /pair/reveal` opens our commitment, and B prompts its user.
+  /// 3. [onPrompt] asks our user (A) to confirm, showing the SAS code derived
+  ///    from both TLS identities and both nonces.
+  /// 4. `POST /pair/confirm`: both sides persist the pairing.
   ///
   /// Returns the newly paired [PairedDevice], or `null` if either side
   /// declined. Throws [LanSyncException] on protocol/transport errors.
@@ -94,14 +95,22 @@ class LanSyncClient {
       // cert in the body (the pairing client does not present a TLS client
       // certificate, so identity is established via this signature).
       final info = _identity.toInfo();
-      final tbs = canonicalPairingTbs(info);
+      final nonce = pairingNonce();
+      final commitment = pairingCommitment(nonce);
+      final tbs = canonicalPairingTbs(info, commitment);
       final signature = signPayload(_identity.privateKeyPem, tbs);
       final initReq = await client.postUrl(
         Uri.parse('${peer.httpUrl}/pair/init'),
       );
       initReq.headers.contentType = ContentType.json;
       initReq.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
-      initReq.write(PairInitMessage(info: info, signature: signature).encode());
+      initReq.write(
+        PairInitMessage(
+          info: info,
+          signature: signature,
+          commitment: commitment,
+        ).encode(),
+      );
       final initRes = await initReq.close();
       final initBody = await utf8.decoder.bind(initRes).join();
       if (initRes.statusCode != HttpStatus.ok) {
@@ -118,11 +127,40 @@ class LanSyncClient {
       if (sessionId == null) {
         throw LanSyncException('server did not return a session id');
       }
+      final peerNonce = _decodeNonce(initMsg.nonce);
+      if (peerNonce == null) {
+        throw LanSyncException('peer needs a newer version of dion to pair');
+      }
 
-      // 2. local prompt (A)
-      final sas = sasCodeString(_identity.fingerprint, peerFp!);
+      // 2. reveal our nonce now that B's is fixed.
+      final revealReq = await client.postUrl(
+        Uri.parse('${peer.httpUrl}/pair/reveal'),
+      );
+      revealReq.headers.contentType = ContentType.json;
+      revealReq.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
+      revealReq.write(
+        PairRevealMessage(
+          sessionId: sessionId,
+          nonce: base64.encode(nonce),
+        ).encode(),
+      );
+      final revealRes = await revealReq.close();
+      final revealBody = await utf8.decoder.bind(revealRes).join();
+      if (revealRes.statusCode != HttpStatus.ok) {
+        throw LanSyncException(
+          'pair/reveal failed: ${revealRes.statusCode} $revealBody',
+        );
+      }
+
+      // 3. local prompt (A)
+      final sas = sasCodeString(
+        initiatorFingerprint: _identity.fingerprint,
+        responderFingerprint: peerFp!,
+        initiatorNonce: nonce,
+        responderNonce: peerNonce,
+      );
       final accepted = await onPrompt(peerInfo, peerFp!, sas);
-      // 3. confirm sign the sessionId to prove continued possession.
+      // 4. confirm sign the sessionId to prove continued possession.
       final confirmSig = signPayload(
         _identity.privateKeyPem,
         Uint8List.fromList(utf8.encode(sessionId)),
@@ -158,6 +196,16 @@ class LanSyncClient {
       );
     } finally {
       client.close(force: true);
+    }
+  }
+
+  static Uint8List? _decodeNonce(String? encoded) {
+    if (encoded == null) return null;
+    try {
+      final nonce = base64.decode(encoded);
+      return isValidPairingNonce(nonce) ? nonce : null;
+    } on FormatException {
+      return null;
     }
   }
 
