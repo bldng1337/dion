@@ -517,94 +517,103 @@ class _NoteEditorPageState extends State<NoteEditorPage>
       left: left,
       top: top,
       width: panelWidth,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxHeight: _panelMaxHeight),
-        child: Material(
-          elevation: 4,
-          borderRadius: BorderRadius.circular(DionRadius.md),
-          color: context.theme.colorScheme.surfaceContainerHighest,
-          clipBehavior: Clip.antiAlias,
-          child: _suggestionsLoading && _suggestions.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.all(DionSpacing.lg),
-                  child: Center(
-                    child: SizedBox(
-                      width: DionSpacing.lg,
-                      height: DionSpacing.lg,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                  ),
-                )
-              : _suggestions.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.all(DionSpacing.lg),
-                  child: Text(
-                    'No matches',
-                    style: context.bodySmall?.copyWith(
-                      color: context.theme.colorScheme.onSurface.withValues(
-                        alpha: 0.5,
+      // Part of the editor's tap region: on desktop a click elsewhere
+      // unfocuses the text field, which would close the panel mid-click.
+      child: TextFieldTapRegion(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: _panelMaxHeight),
+          child: Material(
+            elevation: 4,
+            borderRadius: BorderRadius.circular(DionRadius.md),
+            color: context.theme.colorScheme.surfaceContainerHighest,
+            clipBehavior: Clip.antiAlias,
+            child: _suggestionsLoading && _suggestions.isEmpty
+                ? const Padding(
+                    padding: EdgeInsets.all(DionSpacing.lg),
+                    child: Center(
+                      child: SizedBox(
+                        width: DionSpacing.lg,
+                        height: DionSpacing.lg,
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
                     ),
-                  ),
-                )
-              : ListView.builder(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.symmetric(vertical: DionSpacing.xs),
-                  itemCount: _suggestions.length,
-                  itemBuilder: (context, index) {
-                    final suggestion = _suggestions[index];
-                    final selected = index == _selectedSuggestion;
-                    return InkWell(
-                      onTap: () => _acceptSuggestion(suggestion),
-                      child: ColoredBox(
-                        color: selected
-                            ? context.theme.colorScheme.primary.withValues(
-                                alpha: 0.12,
-                              )
-                            : Colors.transparent,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: DionSpacing.md,
-                            vertical: DionSpacing.sm,
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                suggestion.icon,
-                                size: 16,
-                                color: context.theme.colorScheme.onSurface
-                                    .withValues(alpha: 0.6),
-                              ),
-                              const SizedBox(width: DionSpacing.sm),
-                              Expanded(
-                                child: Text(
-                                  suggestion.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: context.bodyMedium,
-                                ),
-                              ),
-                              if (suggestion.subtitle != null) ...[
-                                const SizedBox(width: DionSpacing.sm),
-                                Flexible(
-                                  child: Text(
-                                    suggestion.subtitle!,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: context.bodySmall?.copyWith(
-                                      color: context.theme.colorScheme.onSurface
-                                          .withValues(alpha: 0.45),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
+                  )
+                : _suggestions.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(DionSpacing.lg),
+                    child: Text(
+                      'No matches',
+                      style: context.bodySmall?.copyWith(
+                        color: context.theme.colorScheme.onSurface.withValues(
+                          alpha: 0.5,
                         ),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: DionSpacing.xs,
+                    ),
+                    itemCount: _suggestions.length,
+                    itemBuilder: (context, index) {
+                      final suggestion = _suggestions[index];
+                      final selected = index == _selectedSuggestion;
+                      return InkWell(
+                        onTap: () => _acceptSuggestion(suggestion),
+                        child: ColoredBox(
+                          color: selected
+                              ? context.theme.colorScheme.primary.withValues(
+                                  alpha: 0.12,
+                                )
+                              : Colors.transparent,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: DionSpacing.md,
+                              vertical: DionSpacing.sm,
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  suggestion.icon,
+                                  size: 16,
+                                  color: context.theme.colorScheme.onSurface
+                                      .withValues(alpha: 0.6),
+                                ),
+                                const SizedBox(width: DionSpacing.sm),
+                                Expanded(
+                                  child: Text(
+                                    suggestion.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: context.bodyMedium,
+                                  ),
+                                ),
+                                if (suggestion.subtitle != null) ...[
+                                  const SizedBox(width: DionSpacing.sm),
+                                  Flexible(
+                                    child: Text(
+                                      suggestion.subtitle!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: context.bodySmall?.copyWith(
+                                        color: context
+                                            .theme
+                                            .colorScheme
+                                            .onSurface
+                                            .withValues(alpha: 0.45),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
         ),
       ),
     );
