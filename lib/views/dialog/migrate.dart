@@ -73,11 +73,11 @@ Future<EntrySaved> migrateEntry(EntrySaved source, Entry target) async {
     userRating: source.userRating,
     note: source.note,
     lastRefreshed: DateTime.now(),
-    predictedNextRelease: source.predictedNextRelease,
-    releaseInterval: source.releaseInterval,
     nextReleaseOverride: source.nextReleaseOverride,
     overrides: source.overrides,
   );
+  // The old source's release cadence says nothing about the new one.
+  migrated.updateReleasePrediction();
   await db.addEntry(migrated);
   if (!samePlace) {
     await source.delete();
