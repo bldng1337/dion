@@ -1456,6 +1456,35 @@ class ExtensionService with ChangeNotifier {
       return;
     }
     await adapter.uninstall(ext);
+    await _deleteSecrets(ext.id);
+  }
+
+  /// Removes the logins an extension stored, so they do not outlive it.
+  Future<void> _deleteSecrets(String extensionId) async {
+    try {
+      final prefix = _secureKey(extensionId, '');
+      final legacyPrefix = '${extensionId}_';
+      final keys = (await storage.readAll()).keys.where(
+        (key) =>
+            key.startsWith(prefix) ||
+            // Legacy keys are only this extension's when no other installed
+            // id claims the same prefix (see _readSecure).
+            (key.startsWith(legacyPrefix) &&
+                !getExtensions().any(
+                  (ext) =>
+                      ext.id != extensionId && key.startsWith('${ext.id}_'),
+                )),
+      );
+      for (final key in keys.toList()) {
+        await storage.delete(key: key);
+      }
+    } catch (e, stack) {
+      logger.w(
+        'Failed to delete the stored logins of $extensionId',
+        error: e,
+        stackTrace: stack,
+      );
+    }
   }
 
   Future<SourcePath> source(EpisodePath ep, {rust.CancelToken? token}) async {
