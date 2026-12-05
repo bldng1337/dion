@@ -367,7 +367,10 @@ class _EntryGridState extends State<EntryGrid>
       ),
     ]);
     _refreshingObserver?.swapListener(controller!);
-    old?.dispose();
+    // The grid still listens to the old controller until it rebuilds.
+    if (old != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
     controller!.requestMore();
   }
 
