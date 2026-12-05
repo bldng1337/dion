@@ -91,6 +91,8 @@ class Account extends ChangeNotifier {
     );
     await _proxy.invalidate(domain: data.domain);
     notifyListeners();
+    // Persisted right away like a login, not only when the view closes.
+    await extension.save();
   }
 
   /// Validates [creds] against a candidate account, so a failed validation
