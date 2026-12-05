@@ -94,10 +94,11 @@ class LanSyncServer {
   /// `POST /extensions/list`. Returns an empty list until wired up.
   Future<List<ExtensionSyncInfo>> Function()? extensionLister;
 
-  /// Installs an extension requested by a paired peer through
-  /// `POST /extensions/install`. May be null (route then reports not
-  /// implemented).
-  Future<void> Function(ExtensionSyncInfo info)? extensionInstaller;
+  /// Installs an extension requested by the paired peer with
+  /// [peerFingerprint] through `POST /extensions/install`. May be null (route
+  /// then reports not implemented).
+  Future<void> Function(ExtensionSyncInfo info, String peerFingerprint)?
+  extensionInstaller;
 
   HttpServer? _server;
   final Map<String, _PairSession> _sessions = {};
@@ -330,12 +331,12 @@ class LanSyncServer {
     final info = ExtensionSyncInfo.fromJson(body);
     if (!info.hasRemoteLocation) {
       await _respond(req, HttpStatus.badRequest, {
-        'error': 'extension location must be an http(s) url',
+        'error': 'extension location must be an https url',
       }, version: dionSyncProtocolVersion);
       return;
     }
     try {
-      await installer(info);
+      await installer(info, _peerFingerprint(req)!);
     } catch (e) {
       logger.w(
         'LAN sync: failed to install extension ${info.id} from ${info.url}',

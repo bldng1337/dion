@@ -105,7 +105,85 @@ class PairingConfirmDialog extends StatelessWidget {
   }
 }
 
+class SharedExtensionInstallDialog extends StatelessWidget {
+  final String peerName;
+  final String extensionName;
+  final String url;
+
+  const SharedExtensionInstallDialog({
+    super.key,
+    required this.peerName,
+    required this.extensionName,
+    required this.url,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return DionAlertDialog(
+      title: Row(
+        children: [
+          Icon(Icons.extension, color: context.theme.colorScheme.primary),
+          const SizedBox(width: DionSpacing.sm),
+          Text('Install Extension', style: context.titleLarge),
+        ],
+      ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 400),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '"$peerName" shared the extension "$extensionName". Extensions '
+              'run code on this device, so only install it if you trust its '
+              'source.',
+              style: context.bodyMedium,
+            ),
+            const SizedBox(height: DionSpacing.lg),
+            Text('Source:', style: context.bodySmall),
+            const SizedBox(height: DionSpacing.xs),
+            SelectableText(
+              url,
+              style: context.bodySmall?.copyWith(color: context.textSecondary),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        DionTextbutton(
+          type: ButtonType.ghost,
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Skip'),
+        ),
+        DionTextbutton(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Install'),
+        ),
+      ],
+    );
+  }
+}
+
 void registerPairingDialog() {
+  LanSyncService.confirmSharedExtensionInstall =
+      ({
+        required String peerName,
+        required String extensionName,
+        required String url,
+      }) async {
+        final context = navigatorKey.currentContext;
+        if (context == null) return false;
+        final result = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => SharedExtensionInstallDialog(
+            peerName: peerName,
+            extensionName: extensionName,
+            url: url,
+          ),
+        );
+        return result ?? false;
+      };
   LanSyncService.showPairingConfirm =
       ({
         required String peerName,

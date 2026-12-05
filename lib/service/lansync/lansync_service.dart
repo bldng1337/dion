@@ -19,10 +19,8 @@ import 'package:dionysos/utils/debounce.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/service.dart';
-import 'package:dionysos/utils/version.dart';
 import 'package:flutter/foundation.dart';
 import 'package:metis/metis.dart';
-import 'package:pub_semver/pub_semver.dart';
 
 class LanSyncService extends ChangeNotifier {
   late final DeviceIdentity identity;
@@ -335,9 +333,9 @@ class LanSyncService extends ChangeNotifier {
     }
   }
 
-  /// Mirrors extension installations with a paired peer: installs on this
-  /// device what the peer has that we don't (or has in a newer version), and
-  /// asks the peer to do the same for ours. Best-effort — a peer without
+  /// Mirrors extension installations with a paired peer: offers to install on
+  /// this device what the peer has that we don't, and asks the peer to do the
+  /// same for ours. Updates go through the extension repositories instead. Best-effort — a peer without
   /// extension sync support or with an unusable location must not fail the
   /// database sync this runs after.
   Future<void> _syncExtensions(OnlinePeer peer) async {
@@ -354,22 +352,19 @@ class LanSyncService extends ChangeNotifier {
         if (!info.hasRemoteLocation) {
           logger.w(
             'LAN sync: ignoring extension ${info.id} from ${peer.device.name}: '
-            'location is not an http(s) url',
+            'location is not an https url',
           );
           continue;
         }
-        if (!removed.contains(info.id) &&
-            _needsInstall(info, oursById[info.id])) {
-          logger.i(
-            'LAN sync: installing extension ${info.id} shared by ${peer.device.name}',
-          );
-          await installExtensionFromLocation(info.url);
+        if (!removed.contains(info.id) && !oursById.containsKey(info.id)) {
+          await _installSharedExtension(info, peer.device.name);
         }
       }
       final theirsById = {for (final e in theirs) e.id: e};
       for (final info in ours) {
         if (!removed.contains(info.id) &&
-            _needsInstall(info, theirsById[info.id])) {
+            info.hasRemoteLocation &&
+            !theirsById.containsKey(info.id)) {
           await client.installPeerExtension(
             pairedDevice: peer.device,
             baseUrl: peer.httpUrl,
@@ -392,25 +387,6 @@ class LanSyncService extends ChangeNotifier {
       for (final meta in metadata)
         if (meta.removed) meta.id,
     };
-  }
-
-  bool _needsInstall(ExtensionSyncInfo info, ExtensionSyncInfo? current) {
-    if (info.url.isEmpty) return false;
-    if (current == null || current.url.isEmpty) return true;
-    // Only upgrade on a strictly newer version; without comparable versions
-    // (e.g. sideloaded extensions) leave the installation alone.
-    final theirs = _tryParseVersion(info.version);
-    final mine = _tryParseVersion(current.version);
-    if (theirs == null || mine == null) return false;
-    return theirs > mine;
-  }
-
-  Version? _tryParseVersion(String version) {
-    try {
-      return parseVersion(version);
-    } catch (_) {
-      return null;
-    }
   }
 
   /// Listed for the local `/extensions/list` sync route.
@@ -438,11 +414,49 @@ class LanSyncService extends ChangeNotifier {
     return locate<ExtensionService>().install(location);
   }
 
-  Future<void> _installRequestedByPeer(ExtensionSyncInfo info) async {
+  Future<void> _installRequestedByPeer(
+    ExtensionSyncInfo info,
+    String peerFingerprint,
+  ) async {
     if (!has<ExtensionService>()) {
       throw StateError('Extensions are still loading');
     }
     if ((await _removedExtensionIds()).contains(info.id)) return;
+    final peerName =
+        pairingStore.devices
+            .where((device) => device.fingerprint == peerFingerprint)
+            .firstOrNull
+            ?.name ??
+        'A paired device';
+    await _installSharedExtension(info, peerName);
+  }
+
+  /// Extension ids the user declined to install from a peer during this run,
+  /// so every sync does not ask again.
+  final Set<String> _declinedSharedExtensions = {};
+
+  /// Installs an extension a peer shared, only with the user's consent and
+  /// never over an installed extension: replacing one would keep its stored
+  /// permissions and logins for code the peer chose.
+  Future<void> _installSharedExtension(
+    ExtensionSyncInfo info,
+    String peerName,
+  ) async {
+    if (_declinedSharedExtensions.contains(info.id)) return;
+    final installed = locate<ExtensionService>().getExtensions().any(
+      (ext) => ext.id == info.id,
+    );
+    if (installed) return;
+    final accepted = await confirmSharedExtensionInstall(
+      peerName: peerName,
+      extensionName: info.name.isEmpty ? info.id : info.name,
+      url: info.url,
+    );
+    if (!accepted) {
+      _declinedSharedExtensions.add(info.id);
+      return;
+    }
+    logger.i('LAN sync: installing extension ${info.id} shared by $peerName');
     await installExtensionFromLocation(info.url);
   }
 
@@ -540,6 +554,22 @@ class LanSyncService extends ChangeNotifier {
     required Future<void> dismissed,
   })
   showPairingConfirm = _defaultShowPairingConfirm;
+
+  /// Set by the UI layer (see [registerPairingDialog]) to ask the user whether
+  /// to install an extension a paired device shared. Until registered, shared
+  /// extensions are not installed.
+  static Future<bool> Function({
+    required String peerName,
+    required String extensionName,
+    required String url,
+  })
+  confirmSharedExtensionInstall = _defaultConfirmSharedExtensionInstall;
+
+  static Future<bool> _defaultConfirmSharedExtensionInstall({
+    required String peerName,
+    required String extensionName,
+    required String url,
+  }) async => false;
 
   static Future<bool> _defaultShowPairingConfirm({
     required String peerName,
