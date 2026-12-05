@@ -194,17 +194,40 @@ DEFINE INDEX IF NOT EXISTS activity_entry_uid_idx ON TABLE activity FIELDS entry
   }) async {
     const batchSize = 200;
     final fetchClause = fetch == null ? '' : ' FETCH $fetch';
+    Future<List<T>> load(int offset, int limit) => adapter
+        .queryDataClasses<T>(
+          query:
+              'SELECT * FROM type::table(\$table) ORDER BY id LIMIT \$limit START \$offset$fetchClause',
+          vars: {'table': table.tb, 'limit': limit, 'offset': offset},
+        )
+        .toList();
     var offset = 0;
     while (true) {
-      final batch = await adapter
-          .queryDataClasses<T>(
-            query:
-                'SELECT * FROM type::table(\$table) ORDER BY id LIMIT \$limit START \$offset$fetchClause',
-            vars: {'table': table.tb, 'limit': batchSize, 'offset': offset},
-          )
-          .toList();
+      List<T?> batch;
+      try {
+        batch = await load(offset, batchSize);
+      } catch (_) {
+        // One row that does not load fails its whole batch. Load the batch
+        // row by row so only that row is skipped, instead of the migration
+        // failing on every launch.
+        batch = [];
+        for (var i = 0; i < batchSize; i++) {
+          try {
+            final row = await load(offset + i, 1);
+            if (row.isEmpty) break;
+            batch.add(row.single);
+          } catch (e, stack) {
+            logger.e(
+              'Skipping unreadable ${table.tb} record during migration',
+              error: e,
+              stackTrace: stack,
+            );
+            batch.add(null);
+          }
+        }
+      }
       if (batch.isEmpty) break;
-      for (final item in batch) {
+      for (final item in batch.nonNulls) {
         try {
           // A whole write: the stored shape differs from toJson, which a diff
           // against the just-loaded instance cannot see.
