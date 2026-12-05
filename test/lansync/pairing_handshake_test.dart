@@ -107,7 +107,7 @@ void main() {
       server = LanSyncServer(
         identity: responder,
         pairingStore: responderStore,
-        onPairingRequest: (_, _, _) async => true,
+        onPairingRequest: (_, _, _, _) async => true,
         syncRepo: _FakeSyncRepo(),
       );
       // onPairingChanged triggers restart(); wire it up like the service does.
@@ -228,7 +228,7 @@ void main() {
       final foreignServer = LanSyncServer(
         identity: foreign,
         pairingStore: foreignStore,
-        onPairingRequest: (_, _, _) async => true,
+        onPairingRequest: (_, _, _, _) async => true,
         syncRepo: _FakeSyncRepo(),
       );
       final foreignPort = await foreignServer.start(
