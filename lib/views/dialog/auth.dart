@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:awesome_extensions/awesome_extensions.dart';
 import 'package:dionysos/service/applinks.dart';
@@ -16,6 +18,7 @@ import 'package:dionysos/service/extension.dart'
         WrapAlignment;
 import 'package:dionysos/service/network.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
@@ -246,6 +249,13 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
         path: '/oauth',
       );
 
+      // Binds the callback to this attempt: a dion:// link anyone can open
+      // must not be able to sign the account in to someone else's grant.
+      final random = Random.secure();
+      final state = base64Url
+          .encode(List<int>.generate(32, (_) => random.nextInt(256)))
+          .replaceAll('=', '');
+
       // A retry must not leave the previous attempt's listener around, or
       // one callback would complete (and pop) the dialog twice.
       await _callbackSub?.cancel();
@@ -258,7 +268,7 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
           return;
         }
         try {
-          await _handleCallback(authData, uri, callbackUrl);
+          await _handleCallback(authData, uri, callbackUrl, state);
         } catch (e) {
           safeSetState(() {
             _error = 'OAuth error: $e';
@@ -277,6 +287,7 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
           'redirect_uri': callbackUrl.toString(),
           'client_id': authData.clientId,
           'response_type': authData.tokenUrl != null ? 'code' : 'token',
+          'state': state,
         },
       );
       final success = await openExternalUrl(
@@ -302,11 +313,17 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
     rust.AuthData_OAuth authData,
     Uri uri,
     Uri callbackUrl,
+    String state,
   ) async {
     final fragment = uri.fragment.isNotEmpty
         ? Uri.splitQueryString(uri.fragment)
         : const <String, String>{};
     String? param(String name) => uri.queryParameters[name] ?? fragment[name];
+
+    if (param('state') != state) {
+      logger.w('Ignoring an OAuth callback that does not match the request');
+      return;
+    }
 
     final error = param('error');
     if (error != null) {
