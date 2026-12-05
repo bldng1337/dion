@@ -50,7 +50,8 @@ class _BindingCaptureDialogState extends State<_BindingCaptureDialog> {
               ),
               const SizedBox(height: DionSpacing.md),
               Text(
-                'Press a key combination, or perform a gesture.',
+                'Press a key combination, or perform a gesture. '
+                'Escape cancels.',
                 style: DionTypography.bodyMedium(context.textSecondary),
               ),
               const SizedBox(height: DionSpacing.md),
@@ -105,6 +106,19 @@ class _CaptureSurfaceState extends State<_CaptureSurface>
     if (event is! KeyDownEvent) return false;
     if (isModifierKey(event.logicalKey)) return false;
     final hk = HardwareKeyboard.instance;
+    final noShortcutModifier =
+        !hk.isControlPressed && !hk.isAltPressed && !hk.isMetaPressed;
+    // Escape and Tab (also Shift+Tab) stay usable for leaving the dialog by
+    // keyboard; combined with Ctrl, Alt or Meta they can still be bound.
+    if (noShortcutModifier &&
+        !hk.isShiftPressed &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      Navigator.of(context).maybePop();
+      return true;
+    }
+    if (noShortcutModifier && event.logicalKey == LogicalKeyboardKey.tab) {
+      return false;
+    }
     widget.onCaptured(
       KeyBind(
         event.logicalKey,
