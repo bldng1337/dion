@@ -96,8 +96,8 @@ class _LibrarySaveSheetState extends State<LibrarySaveSheet>
     _autoIds = saved == null
         ? autoAddCandidatesFor(widget.entry).map((e) => e.id).toSet()
         : {};
+    // Rules attach entry extensions only (see attachAutoAddExtensions).
     _entryExtensionIds.addAll(_autoIds);
-    _sourceExtensionIds.addAll(_autoIds);
     // Pull focus into the sheet's scope once mounted so keyboard traversal
     // starts (and stays) inside it: FocusScope.autofocus alone is a no-op
     // when the enclosing scope already has a focused child (the page).
