@@ -35,7 +35,8 @@ class _SearchState extends State<Search>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final query = GoRouterState.of(context).pathParameters['query'] ?? '';
+    final query = (GoRouterState.of(context).pathParameters['query'] ?? '')
+        .trim();
     if (query == (lastquery ?? '')) return;
     lastquery = query;
     // Runs while building: no setState (a build follows anyway)
@@ -113,11 +114,12 @@ class _SearchState extends State<Search>
               TextStyle(color: context.textTertiary),
             ),
             onSubmitted: (s) {
-              if (s.isEmpty) {
+              final query = s.trim();
+              if (query.isEmpty) {
                 context.go('/browse');
                 return;
               }
-              context.go('/search/${Uri.encodeComponent(s)}');
+              context.go('/search/${Uri.encodeComponent(query)}');
             },
           ).paddingAll(5),
           if (datacontroller == null)
