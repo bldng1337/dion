@@ -42,6 +42,23 @@ void main() {
       expect(file.uri.pathSegments.last, 'data.pdf');
     });
 
+    test('endings that are not plain are dropped', () {
+      final file = InternetFile.fromURI(
+        'https://example.com/media/cover.jpg:large',
+        dir,
+        filename: 'cover',
+      );
+      expect(file.uri.pathSegments.last, 'cover');
+    });
+
+    test('names from the url are safe on windows', () {
+      final file = InternetFile.fromURI(
+        'https://example.com/media/a:b.png#frag',
+        dir,
+      );
+      expect(file.uri.pathSegments.last, 'a_b.png');
+    });
+
     test('extension-less urls without an override stay nameless', () {
       final file = InternetFile.fromURI(
         'https://example.com/vod/12345',

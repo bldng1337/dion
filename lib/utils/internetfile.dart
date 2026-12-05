@@ -375,6 +375,10 @@ class InternetFile {
 
   static String? _parseFileending(String url) {
     var link = url;
+    final hash = link.indexOf('#');
+    if (hash != -1) {
+      link = link.substring(0, hash);
+    }
     final params = link.lastIndexOf('?');
     if (params != -1) {
       link = link.substring(0, params);
@@ -384,9 +388,9 @@ class InternetFile {
       return null;
     }
     final fileending = link.substring(dotIndex);
-    if (fileending.isEmpty ||
-        fileending.contains('/') ||
-        fileending.contains('?')) {
+    // Only plain endings: URL paths carry things like `cover.jpg:large` or a
+    // `#fragment`, which are not valid in file names on Windows.
+    if (!RegExp(r'^\.[A-Za-z0-9]{1,10}$').hasMatch(fileending)) {
       return null;
     }
     return fileending;
@@ -398,9 +402,14 @@ class InternetFile {
     if (params != -1) {
       link = link.substring(0, params);
     }
+    final hash = link.indexOf('#');
+    if (hash != -1) {
+      link = link.substring(0, hash);
+    }
     final name = link.substring(link.lastIndexOf('/') + 1);
     final dotIndex = name.lastIndexOf('.');
-    return dotIndex <= 0 ? name : name.substring(0, dotIndex);
+    final base = dotIndex <= 0 ? name : name.substring(0, dotIndex);
+    return base.replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), '_');
   }
 }
 
