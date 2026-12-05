@@ -21,10 +21,14 @@ class PlaybackChapter {
 ChapterKind? _kindFromTitle(String title) {
   final lower = title.toLowerCase();
   bool matches(RegExp pattern) => pattern.hasMatch(lower);
-  if (matches(RegExp(r'\b(opening|intro|introduction|op)\b'))) {
+  // "OP" and "ED" only count as the whole title ("OP", "NCED 2"): as words
+  // they also appear in real chapter names ("Ed's Return").
+  if (matches(RegExp(r'\b(opening|intro|introduction)\b')) ||
+      matches(RegExp(r'^(nc)?op\s*\d*$'))) {
     return ChapterKind.intro;
   }
-  if (matches(RegExp(r'\b(outro|ending|ed|credits|closing)\b'))) {
+  if (matches(RegExp(r'\b(outro|ending|credits|closing)\b')) ||
+      matches(RegExp(r'^(nc)?ed\s*\d*$'))) {
     return ChapterKind.outro;
   }
   if (matches(RegExp(r'\b(recap|recaps|previously|last time|summary)\b'))) {
