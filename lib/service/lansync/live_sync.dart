@@ -24,7 +24,8 @@ class OnlinePeer {
 /// last-write-wins comparison as a batch sync — pushing a peer its own data
 /// back is a no-op, so changes cannot echo between replicas. Changes made
 /// while a peer is offline are not replayed by this loop; they are picked up
-/// by the next batch sync (autosync or manual).
+/// by the next batch sync (autosync or manual). A push that fails keeps its
+/// records queued for the next flush.
 class LiveSync {
   /// Stream of locally changed record ids (CrdtAdapter.watchChanges).
   final Stream<DBRecord> changes;
@@ -100,10 +101,12 @@ class LiveSync {
       // Records changed during the flush stay queued for the next one.
       _pending.removeAll(pending);
       await withLock(() async {
+        var failed = false;
         for (final peer in peers) {
           try {
             await syncPeer(peer, pending);
           } catch (e, s) {
+            failed = true;
             logger.w(
               'LAN sync: live push to ${peer.device.name} failed',
               error: e,
@@ -111,6 +114,9 @@ class LiveSync {
             );
           }
         }
+        // Pushing a record again is harmless (last write wins), so the peers
+        // that did get it can be sent it again with the others.
+        if (failed) _pending.addAll(pending);
       });
     } finally {
       completer.complete();

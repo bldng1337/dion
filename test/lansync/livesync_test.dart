@@ -85,6 +85,32 @@ void main() {
     expect(pushedTo, ['good']);
   });
 
+  test(
+    'records of a failed push are pushed again with the next flush',
+    () async {
+      final controller = StreamController<DBRecord>();
+      var fail = true;
+      final flushes = <List<DBRecord>>[];
+      final live = build(
+        controller.stream,
+        onlinePeers: () => [fakePeer('a')],
+        syncPeer: (_, records) async {
+          if (fail) throw Exception('offline');
+          flushes.add(records);
+        },
+      )..start();
+
+      controller.add(record);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      fail = false;
+      controller.add(other);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      live.stop();
+      expect(flushes, hasLength(1));
+      expect(flushes.single.toSet(), {record, other});
+    },
+  );
+
   test('changes are kept pending while no peer is online', () async {
     final controller = StreamController<DBRecord>();
     var peersAvailable = false;

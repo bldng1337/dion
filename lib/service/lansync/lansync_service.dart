@@ -329,9 +329,16 @@ class LanSyncService extends ChangeNotifier {
       baseUrl: peer.httpUrl,
     );
     try {
+      Object? firstError;
       for (final record in records) {
-        await crdt.syncRepo.syncRecord(remote, record);
+        // One record that fails must not hold back the rest.
+        try {
+          await crdt.syncRepo.syncRecord(remote, record);
+        } catch (e) {
+          firstError ??= e;
+        }
       }
+      if (firstError != null) throw firstError;
     } finally {
       remote.dispose();
     }
