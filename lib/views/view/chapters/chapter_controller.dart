@@ -170,8 +170,9 @@ class ChapterController with ChangeNotifier implements Disposable {
     if (_chapters.isEmpty || _duration <= Duration.zero) return;
 
     // A jump larger than natural playback granularity is a user (or resume)
-    // seek; never auto-skip on its arrival position.
-    final isSeek = last != null && (position - last).abs() > _seekThreshold;
+    // seek; never auto-skip on its arrival position. The first position after
+    // opening counts as one unless playback starts from the beginning.
+    final isSeek = (position - (last ?? Duration.zero)).abs() > _seekThreshold;
     final index = _indexOf(position);
     final indexChanged = index != _currentIndex;
     if (indexChanged) {
