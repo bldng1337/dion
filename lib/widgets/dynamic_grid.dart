@@ -110,12 +110,12 @@ class StreamSource<T> extends DataSource<T> {
 
   @override
   String toString() {
-    return 'AsyncStreamSource{loadmore: $loadmore, index: $index, isfinished: $isfinished, requesting: $requesting}';
+    return 'StreamSource{loadmore: $loadmore, index: $index, isfinished: $isfinished, requesting: $requesting}';
   }
 
   @override
   bool operator ==(Object other) {
-    return other is AsyncStreamSource<T> &&
+    return other is StreamSource<T> &&
         other.loadmore == loadmore &&
         other.index == index &&
         other.isfinished == isfinished &&
@@ -451,12 +451,12 @@ class PageAsyncSource<T> extends DataSource<T> {
 
   @override
   String toString() {
-    return 'DataSource{loadmore: $loadmore, index: $index, isfinished: $isfinished, requesting: $requesting}';
+    return 'PageAsyncSource{loadmore: $loadmore, index: $index, isfinished: $isfinished, requesting: $requesting}';
   }
 
   @override
   bool operator ==(Object other) {
-    return other is AsyncSource<T> &&
+    return other is PageAsyncSource<T> &&
         other.loadmore == loadmore &&
         other.index == index &&
         other.isfinished == isfinished &&
