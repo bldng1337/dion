@@ -190,7 +190,11 @@ class _EntryDisplayState extends State<EntryDisplay>
           ContextMenuItem(
             label: 'Remove from Library',
             onTap: () async {
-              await (item as EntrySaved).delete();
+              final saved = item as EntrySaved;
+              final detailed = await saved.toDetailed();
+              await saved.delete();
+              // Otherwise the card keeps offering saved-entry actions.
+              item = detailed;
               safeSetState();
             },
           ),
