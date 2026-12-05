@@ -402,7 +402,7 @@ class _ActivityListState extends State<_ActivityList> {
     for (final activity in widget.activities) {
       final item = await ActivityItem.getActionItem(activity);
       if (!mounted) return items;
-      items.add(item);
+      if (item != null) items.add(item);
     }
     return items;
   }

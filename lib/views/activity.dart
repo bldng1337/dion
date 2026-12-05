@@ -100,7 +100,9 @@ abstract class ActivityItem<T extends Activity> implements IRenderable {
 
   Future<void> init();
 
-  static Future<ActivityItem> getActionItem(Activity activity) async {
+  /// Null for activity types this version cannot show (e.g. synced from a
+  /// newer one).
+  static Future<ActivityItem?> getActionItem(Activity activity) async {
     switch (activity) {
       case final EpisodeActivity activity:
         final item = EpisodeActivityItem(activity);
@@ -111,7 +113,7 @@ abstract class ActivityItem<T extends Activity> implements IRenderable {
         await item.init();
         return item;
     }
-    throw UnimplementedError();
+    return null;
   }
 }
 
@@ -521,6 +523,8 @@ class _ActivityViewState extends State<ActivityView>
     if (index == 0) _lastDay = null;
     final str = locate<Database>().getActivities(index, 10);
     await for (final e in str) {
+      final item = await ActivityItem.getActionItem(e);
+      if (item == null) continue;
       // The whole local date: the day of month alone merged e.g. Jan 5 and
       // Feb 5, and the stored UTC date splits days at UTC midnight.
       final local = e.time.toLocal();
@@ -533,7 +537,7 @@ class _ActivityViewState extends State<ActivityView>
         );
         yield DateHeader(day, dur);
       }
-      yield await ActivityItem.getActionItem(e);
+      yield item;
     }
   }
 
