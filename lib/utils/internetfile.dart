@@ -199,13 +199,22 @@ class InternetFile {
     return DownloadedMedia(downloaded, true);
   }
 
+  /// Master playlist, media playlist, and one spare level. A manifest is
+  /// remote input: a self-referencing one would otherwise recurse forever.
+  static const _maxM3u8Depth = 3;
+  static const _maxM3u8Artefacts = 100000;
+
   static Future<File> downloadm3u8(
     String link,
     File file, {
     CancelToken? rhttpToken,
     Map<String, String>? headers,
     void Function(double)? onReceiveProgress,
+    int depth = 0,
   }) async {
+    if (depth >= _maxM3u8Depth) {
+      throw Exception('m3u8 playlists nested too deeply at $link');
+    }
     final dir = file.parent;
     final contentdir = dir.sub(file.filenameWithoutExtension);
     try {
@@ -262,6 +271,9 @@ class InternetFile {
               !resolved.startsWith('https://')) {
             continue;
           }
+          if (part >= _maxM3u8Artefacts) {
+            throw Exception('m3u8 playlist has too many segments: $link');
+          }
           final File res;
           if (isPlaylistUri || _pointsToPlaylist(artefactLink)) {
             res = await downloadm3u8(
@@ -270,6 +282,7 @@ class InternetFile {
               headers: headers,
               rhttpToken: rhttpToken,
               onReceiveProgress: partProgress,
+              depth: depth + 1,
             );
           } else {
             res = await streamToFile(
