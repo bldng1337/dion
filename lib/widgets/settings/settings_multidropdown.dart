@@ -1,9 +1,11 @@
 import 'package:awesome_extensions/awesome_extensions.dart';
 import 'package:dionysos/data/settings/settings.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/widgets/dropdown/multi_dropdown.dart';
 import 'package:dionysos/widgets/settings/setting_tile_wrapper.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 
 class SettingsMultiDropdown<T extends Object> extends StatefulWidget {
   final String title;
@@ -24,14 +26,22 @@ class SettingsMultiDropdown<T extends Object> extends StatefulWidget {
 }
 
 class _SettingsMultiDropdownState<T extends Object>
-    extends State<SettingsMultiDropdown<T>> {
-  late MultiDropdownController<T> controller;
+    extends State<SettingsMultiDropdown<T>>
+    with StateDisposeScopeMixin {
+  late final MultiDropdownController<T> controller =
+      MultiDropdownController<T>()..disposedBy(scope);
+  late final Observer _settingObserver;
 
   @override
   void initState() {
     super.initState();
-    controller = MultiDropdownController<T>();
     _initializeController();
+    // Keeps the check marks in sync when the setting changes elsewhere.
+    _settingObserver = Observer(
+      _initializeController,
+      widget.setting,
+      callOnInit: false,
+    )..disposedBy(scope);
   }
 
   void _initializeController() {
@@ -51,6 +61,7 @@ class _SettingsMultiDropdownState<T extends Object>
   void didUpdateWidget(SettingsMultiDropdown<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.setting != widget.setting) {
+      _settingObserver.swapListener(widget.setting);
       _initializeController();
     }
   }
