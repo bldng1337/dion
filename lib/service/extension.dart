@@ -1404,7 +1404,9 @@ class ExtensionService with ChangeNotifier {
   }
 
   Future<void> install(String location) async {
-    if (location.endsWith('.dion.js')) {
+    // Repository locations carry the bundle hash as a `#sha256=` fragment.
+    final path = location.split('#').first;
+    if (path.endsWith('.dion.js')) {
       logger.i('Installing dion extension from $location');
       final adapter = _adapters['dion'];
       if (adapter != null) {
@@ -1412,7 +1414,7 @@ class ExtensionService with ChangeNotifier {
         return;
       }
     }
-    if (location.endsWith('.apk')) {
+    if (path.endsWith('.apk')) {
       logger.i('Installing mihon extension from $location');
       final adapter = _adapters['mihon'];
       if (adapter != null) {
@@ -1421,7 +1423,7 @@ class ExtensionService with ChangeNotifier {
       }
     }
     // LNReader plugins are plain `.js` files; the `.dion.js` case is matched above, so any other `.js` location belongs to the lnreader adapter.
-    if (location.endsWith('.js')) {
+    if (path.endsWith('.js')) {
       logger.i('Installing lnreader extension from $location');
       final adapter = _adapters['lnreader'];
       if (adapter != null) {
