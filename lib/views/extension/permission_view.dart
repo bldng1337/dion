@@ -12,6 +12,7 @@ import 'package:dionysos/service/extension.dart'
         TextStyle,
         WrapAlignment;
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
 import 'package:dionysos/widgets/container/container.dart';
 import 'package:dionysos/widgets/container/listtile.dart';
@@ -48,23 +49,20 @@ class _PermissionViewState extends State<PermissionView>
   }
 
   Future<void> _loadPermissions() async {
-    setState(() {
+    // Also runs after an await in _revokePermission.
+    safeSetState(() {
       loading = true;
     });
     try {
       final perms = await widget.extension.getPermissions();
-      if (mounted) {
-        setState(() {
-          permissions = perms;
-          loading = false;
-        });
-      }
+      safeSetState(() {
+        permissions = perms;
+        loading = false;
+      });
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          loading = false;
-        });
-      }
+      safeSetState(() {
+        loading = false;
+      });
     }
   }
 
