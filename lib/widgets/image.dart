@@ -10,10 +10,12 @@ import 'package:dionysos/service/image_store.dart';
 import 'package:dionysos/service/network.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/file_utils.dart';
+import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/utils/share.dart';
+import 'package:dionysos/utils/toast.dart';
 import 'package:dionysos/widgets/buttons/clickable.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
 import 'package:dionysos/widgets/container/badge.dart';
@@ -23,6 +25,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:rdion_runtime/rdion_runtime.dart' as rust;
 
 bool isSvgSource(String url) {
   final path = url.split('?').first.split('#').first;
@@ -300,21 +303,32 @@ class _DionImageState extends State<DionImage> with StateDisposeScopeMixin {
                           DionIconbutton(
                             tooltip: 'Share Image',
                             onPressed: () async {
-                              final stored = ImageStoreService.maybeStored(
-                                widget.imageUrl!,
-                              );
-                              final file =
-                                  stored ??
-                                  (await locate<CacheService>().imgcache
-                                              .getImageFile(
-                                                widget.imageUrl!,
-                                                headers: widget.httpHeaders,
-                                              )
-                                              .where((e) => e is FileInfo)
-                                              .last
-                                          as FileInfo)
-                                      .file;
-                              file.share();
+                              try {
+                                final file =
+                                    ImageStoreService.maybeStored(
+                                      widget.imageUrl!,
+                                    ) ??
+                                    (await locate<CacheService>().imgcache
+                                                .getImageFile(
+                                                  widget.imageUrl!,
+                                                  headers: widget.httpHeaders,
+                                                )
+                                                .where((e) => e is FileInfo)
+                                                .last
+                                            as FileInfo)
+                                        .file;
+                                file.share();
+                              } catch (e, stack) {
+                                logger.e(
+                                  'Failed to share image',
+                                  error: e,
+                                  stackTrace: stack,
+                                );
+                                showToast(
+                                  'Could not load the image to share',
+                                  rust.ToastKind.error,
+                                );
+                              }
                             },
                             icon: const Icon(Icons.share),
                           ),
