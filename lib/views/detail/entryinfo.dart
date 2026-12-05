@@ -767,6 +767,7 @@ class _LibraryButtonState extends State<_LibraryButton> {
     EntrySaved entry,
     LibraryPickerResult result,
   ) async {
+    final before = {for (final e in entry.entryExtensions) e.extensionId};
     entry.entryExtensions = _diffExtensions(
       entry.entryExtensions,
       result.entryExtensionIds,
@@ -776,6 +777,22 @@ class _LibraryButtonState extends State<_LibraryButton> {
       result.sourceExtensionIds,
     );
     entry.categories = result.categories;
+    // Like the entry settings do: drop removed extensions' changes from the
+    // mapped entry, then run the newly attached ones.
+    if (before.difference(result.entryExtensionIds).isNotEmpty) {
+      try {
+        await entry.extension?.recomposeEntry(entry);
+      } catch (e) {
+        logger.w(
+          'Failed to recompose entry after removing extensions',
+          error: e,
+        );
+      }
+    }
+    await _runEntryProcessors(
+      entry,
+      result.entryExtensionIds.difference(before),
+    );
     await entry.save();
     if (mounted) {
       context.replace('/detail', extra: [entry]);
@@ -822,6 +839,21 @@ class _LibraryButtonState extends State<_LibraryButton> {
             error: e,
           );
         }
+      }
+    }
+  }
+
+  Future<void> _runEntryProcessors(EntrySaved entry, Set<String> ids) async {
+    for (final id in ids) {
+      final ext = locate<ExtensionService>().tryGetExtension(id);
+      if (ext?.getExtensionTypeOrNull<rust.ExtensionType_EntryProcessor>() ==
+          null) {
+        continue;
+      }
+      try {
+        await entry.extension?.refreshEntryExtension(entry, ext!);
+      } catch (e) {
+        logger.w('Failed to refresh newly added entry extension $id', error: e);
       }
     }
   }
