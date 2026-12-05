@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -85,17 +86,25 @@ class LanDiscovery {
       MdnsTxt.pv: utf8.encode('$dionSyncProtocolVersion'),
       MdnsTxt.fp: utf8.encode(_identity.fingerprint),
     };
+    final pending = register(
+      Service(
+        name: _identity.name,
+        type: dionSyncMdnsService,
+        port: port,
+        txt: txt,
+      ),
+    );
     try {
-      _registration = await register(
-        Service(
-          name: _identity.name,
-          type: dionSyncMdnsService,
-          port: port,
-          txt: txt,
-        ),
-      ).timeout(_mdnsTimeout);
+      _registration = await pending.timeout(_mdnsTimeout);
       _advertising = true;
       logger.i('LAN sync: advertising $_identity.name on port $port');
+    } on TimeoutException catch (e) {
+      // The registration can still complete later; nothing would hold it to
+      // unregister then, so it is undone as soon as it arrives.
+      unawaited(pending.then(unregister).catchError((Object _) {}));
+      logger.e('LAN sync: failed to start advertising', error: e);
+      _registration = null;
+      _advertising = false;
     } catch (e) {
       logger.e('LAN sync: failed to start advertising', error: e);
       _registration = null;
@@ -125,14 +134,20 @@ class LanDiscovery {
   Future<void> _startScanning() async {
     if (_scanning) return;
     _scanning = true;
+    final pending = startDiscovery(
+      dionSyncMdnsService,
+      ipLookupType: IpLookupType.any,
+    );
     try {
-      _discovery = await startDiscovery(
-        dionSyncMdnsService,
-        ipLookupType: IpLookupType.any,
-      ).timeout(_mdnsTimeout);
+      _discovery = await pending.timeout(_mdnsTimeout);
       _discovery!.addListener(_onDiscoveryChanged);
       // Seed from any services already collected.
       _onDiscoveryChanged();
+    } on TimeoutException catch (e) {
+      unawaited(pending.then(stopDiscovery).catchError((Object _) {}));
+      logger.w('LAN sync: failed to start discovery', error: e);
+      _scanning = false;
+      _discovery = null;
     } catch (e) {
       logger.w('LAN sync: failed to start discovery', error: e);
       _scanning = false;
