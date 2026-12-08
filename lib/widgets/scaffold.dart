@@ -545,9 +545,17 @@ class NavScaff extends StatelessWidget {
     };
   }
 
+  String? tryGetPath(BuildContext context) {
+    try{
+      return GoRouterState.of(context).fullPath;
+    } catch (e) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final fullPath = GoRouterState.of(context).fullPath;
+    final fullPath = tryGetPath(context);
     final int index = fullPath == null
         ? -1
         : destination.indexWhere((element) => element.matches(fullPath));
