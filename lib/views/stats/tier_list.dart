@@ -66,13 +66,14 @@ class _TierListViewState extends State<TierListView>
     final local = box.globalToLocal(global);
     final perRow = _perRow(box.size.width);
     final rows = math.max(1, (count + perRow - 1) ~/ perRow);
-    final row = ((local.dy - _rowPad) / (_tileHeight + _tileGap))
-        .floor()
-        .clamp(0, rows - 1);
-    final column = ((local.dx - _rowPad + _tileGap / 2) /
-            (_tileWidth + _tileGap))
-        .round()
-        .clamp(0, perRow);
+    final row = ((local.dy - _rowPad) / (_tileHeight + _tileGap)).floor().clamp(
+      0,
+      rows - 1,
+    );
+    final column =
+        ((local.dx - _rowPad + _tileGap / 2) / (_tileWidth + _tileGap))
+            .round()
+            .clamp(0, perRow);
     return (row * perRow + column).clamp(0, count);
   }
 
@@ -197,9 +198,7 @@ class _TierListViewState extends State<TierListView>
       for (final item in tier.items)
         if (!identical(item.value, dragging)) item,
     ];
-    final current = tier.items.indexWhere(
-      (i) => identical(i.value, dragging),
-    );
+    final current = tier.items.indexWhere((i) => identical(i.value, dragging));
     final index = current >= 0 && target.slot > current
         ? target.slot - 1
         : target.slot;
@@ -211,9 +210,8 @@ class _TierListViewState extends State<TierListView>
         Text(
           'Tier ${tierLabel(tierIndex)}  →  '
           '${placement.rating.toStringAsFixed(2)}',
-          style: DionTypography.titleSmall(
-            context.textPrimary,
-          ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+          style: DionTypography.titleSmall(context.textPrimary)
+              .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
         ),
         Text(
           tier.isPlaceholder
@@ -254,9 +252,8 @@ class _TierListViewState extends State<TierListView>
                 ? tier.top.toStringAsFixed(1)
                 : '${tier.bottom.toStringAsFixed(1)}–'
                       '${tier.top.toStringAsFixed(1)}',
-            color: DionColors.tier(
-              index,
-            ).withValues(alpha: tier.isPlaceholder ? 0.08 : 0.16),
+            color: DionColors.tier(index)
+                .withValues(alpha: tier.isPlaceholder ? 0.08 : 0.16),
             empty: 'Drop entries here',
           ),
         _buildRow(
@@ -353,9 +350,8 @@ class _TierListViewState extends State<TierListView>
                     Text(
                       caption,
                       textAlign: TextAlign.center,
-                      style: DionTypography.labelSmall(
-                        context.textSecondary,
-                      ).copyWith(fontSize: 9.5),
+                      style: DionTypography.labelSmall(context.textSecondary)
+                          .copyWith(fontSize: 9.5),
                     ),
                   ],
                 ),
@@ -509,9 +505,8 @@ class _Tile extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     textScaler: TextScaler.noScaling,
-                    style: DionTypography.labelSmall(
-                      white,
-                    ).copyWith(fontSize: 8.5, height: 1.15),
+                    style: DionTypography.labelSmall(white)
+                        .copyWith(fontSize: 8.5, height: 1.15),
                   ),
                 ),
               ),

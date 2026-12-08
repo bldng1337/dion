@@ -169,7 +169,8 @@ TierPlacement<T> placeInTier<T>(RatingTier<T> tier, int index, {T? moving}) {
     }
     final value = ratings[start];
     final above = (start > 0 ? ratings[start - 1] : tier.upper) - value;
-    final below = value - (end < items.length - 1 ? ratings[end + 1] : tier.lower);
+    final below =
+        value - (end < items.length - 1 ? ratings[end + 1] : tier.lower);
     final count = end - start + 1;
     final span = math.min(_tieSpread * (count - 1), (above + below) / 2);
     final top = math.max(

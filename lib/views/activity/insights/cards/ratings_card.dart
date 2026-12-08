@@ -103,10 +103,7 @@ class _RatingStripPainter extends CustomPainter {
     if (right <= left) return;
     double xOf(double rating) => left + rating / maxUserRating * (right - left);
 
-    labels[0].paint(
-      canvas,
-      Offset(0, size.height - labels[0].height),
-    );
+    labels[0].paint(canvas, Offset(0, size.height - labels[0].height));
     labels[1].paint(
       canvas,
       Offset(size.width - labels[1].width, size.height - labels[1].height),

@@ -70,10 +70,7 @@ class _RatingBeamViewState extends State<RatingBeamView>
   double? _ratingAtGlobal(Offset global) {
     final box = _canvasKey.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.attached) return null;
-    return snapRating(
-      _ratingAt(box.globalToLocal(global).dy),
-      RatingStep.free,
-    );
+    return snapRating(_ratingAt(box.globalToLocal(global).dy), RatingStep.free);
   }
 
   void _zoomTo(double zoom, double focalGlobalY) {
@@ -364,9 +361,8 @@ class _RatingBeamViewState extends State<RatingBeamView>
       children: [
         Text(
           '${hover.toStringAsFixed(2)}  ·  #$rank of ${others.length + 1}',
-          style: DionTypography.titleSmall(
-            context.textPrimary,
-          ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+          style: DionTypography.titleSmall(context.textPrimary)
+              .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
         ),
         Text(
           '↑ ${above == null ? 'top' : describe(above)}',
@@ -462,14 +458,12 @@ class _RatingBeamViewState extends State<RatingBeamView>
               height: _yOf(tier.bottom) - _yOf(tier.top) + 36,
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: DionColors.tier(
-                    index,
-                  ).withValues(alpha: tier.isPlaceholder ? 0.04 : 0.1),
+                  color: DionColors.tier(index)
+                      .withValues(alpha: tier.isPlaceholder ? 0.04 : 0.1),
                   borderRadius: BorderRadius.circular(DionRadius.xl),
                   border: Border.all(
-                    color: DionColors.tier(
-                      index,
-                    ).withValues(alpha: tier.isPlaceholder ? 0.2 : 0.35),
+                    color: DionColors.tier(index)
+                        .withValues(alpha: tier.isPlaceholder ? 0.2 : 0.35),
                   ),
                 ),
                 child: tier.isPlaceholder
@@ -668,7 +662,11 @@ class _BeamPainter extends CustomPainter {
         ..color = DionColors.star
         ..strokeWidth = 2;
       for (var x = _beamX - 20; x < size.width - 60; x += 9) {
-        canvas.drawLine(Offset(x, y), Offset(math.min(x + 5, size.width), y), guide);
+        canvas.drawLine(
+          Offset(x, y),
+          Offset(math.min(x + 5, size.width), y),
+          guide,
+        );
       }
       final label = TextPainter(
         text: TextSpan(text: hover.toStringAsFixed(2), style: guideLabelStyle),

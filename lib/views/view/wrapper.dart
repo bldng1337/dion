@@ -79,9 +79,7 @@ class _SourceWrapperState extends State<SourceWrapper>
             e: error,
             s: stack,
             message: 'Error loading source',
-            actions: [
-              ErrorAction(label: 'Retry', onTap: widget.source.retry),
-            ],
+            actions: [ErrorAction(label: 'Retry', onTap: widget.source.retry)],
           ),
         );
   }

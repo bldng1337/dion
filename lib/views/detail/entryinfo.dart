@@ -995,9 +995,7 @@ class _UserRatingSectionState extends State<_UserRatingSection> {
             if (shown != null)
               Text(
                 shown.toStringAsFixed(
-                  settings.library.rating.step.value == RatingStep.free
-                      ? 2
-                      : 1,
+                  settings.library.rating.step.value == RatingStep.free ? 2 : 1,
                 ),
                 style: context.labelMedium?.copyWith(
                   fontWeight: FontWeight.w600,

@@ -25,8 +25,10 @@ mixin RatedLibraryMixin<W extends StatefulWidget> on StateDisposeScopeMixin<W> {
   void initState() {
     super.initState();
     final db = locate<Database>();
-    Observer(_load, db.getListenable(DBEvent.entryAddedOrRemoved))
-        .disposedBy(scope);
+    Observer(
+      _load,
+      db.getListenable(DBEvent.entryAddedOrRemoved),
+    ).disposedBy(scope);
     // Entries are shared instances updated in place, so a change only needs
     // a rebuild, not a reload.
     Observer(
@@ -168,11 +170,7 @@ class RatingChip extends StatelessWidget {
       ),
       child: Row(
         children: [
-          SizedBox(
-            width: 26,
-            height: 26,
-            child: InsightCover(entry: entry),
-          ),
+          SizedBox(width: 26, height: 26, child: InsightCover(entry: entry)),
           const SizedBox(width: DionSpacing.sm - 2),
           Expanded(
             child: Text(
@@ -185,9 +183,8 @@ class RatingChip extends StatelessWidget {
           if (showRating && rating != null)
             Text(
               rating.toStringAsFixed(2),
-              style: DionTypography.labelSmall(context.textTertiary).copyWith(
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+              style: DionTypography.labelSmall(context.textTertiary)
+                  .copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
             ).paddingOnly(left: DionSpacing.xs),
         ],
       ),
