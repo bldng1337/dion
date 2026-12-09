@@ -193,7 +193,13 @@ class SourceSupplier with ChangeNotifier implements Disposable {
     }
     final entry = path.entry;
     if (entry is EntrySaved) {
-      entry.onEntryActivity(path.episodenumber, token: tok);
+      unawaited(
+        entry.onEntryActivity(path.episodenumber, token: tok).catchError((
+          Object e,
+        ) {
+          logger.w('Failed to report entry activity', error: e);
+        }),
+      );
     }
     cache.preload(path); // We preload here as we dont care about the return but just want to load the data if it is not loaded
     notifyListeners();

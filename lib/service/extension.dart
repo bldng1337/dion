@@ -46,6 +46,7 @@ import 'package:flutter/widgets.dart'
         Route;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:go_router/go_router.dart';
+import 'package:logger/logger.dart' show Level;
 import 'package:pub_semver/pub_semver.dart';
 import 'package:rdion_runtime/rdion_runtime.dart' as rust;
 
@@ -686,9 +687,11 @@ class Extension extends ChangeNotifier {
     rust.ProxyExtension proxy,
     Database db,
   ) async {
+    rust.ExtensionData? extdata;
     try {
-      return await _fromProxy(proxy, db);
-    } catch (_) {
+      extdata = await proxy.getExtensionData();
+      return await _fromProxy(proxy, extdata, db);
+    } catch (e, stack) {
       // Nothing owns the proxy yet, so it has to be shut down here or its
       // runtime keeps running.
       try {
@@ -700,15 +703,15 @@ class Extension extends ChangeNotifier {
         );
       }
       proxy.dispose();
-      rethrow;
+      Error.throwWithStackTrace(ExtensionLoadException(extdata, e), stack);
     }
   }
 
   static Future<Extension> _fromProxy(
     rust.ProxyExtension proxy,
+    rust.ExtensionData extdata,
     Database db,
   ) async {
-    final extdata = await proxy.getExtensionData();
     // Settings init
     final Map<
       rust.SettingKind,
@@ -759,6 +762,21 @@ class Extension extends ChangeNotifier {
       accounts,
     );
   }
+}
+
+class ExtensionLoadException implements Exception {
+  final rust.ExtensionData? data;
+  final Object cause;
+
+  const ExtensionLoadException(this.data, this.cause);
+
+  String get label => switch (data) {
+    final data? => '"${data.name}" (${data.id}, v${data.version})',
+    null => 'of unknown id',
+  };
+
+  @override
+  String toString() => 'Extension $label failed to load: $cause';
 }
 
 class ExtensionNotFoundException implements Exception {
@@ -888,9 +906,12 @@ class ExtensionAdapter with ChangeNotifier {
           loaded.add(extension);
           storeIcon(extension);
         } catch (err, stack) {
+          final label = err is ExtensionLoadException
+              ? err.label
+              : 'of unknown id';
           logger.e(
-            'Failed to load extension; skipping it',
-            error: err,
+            'Failed to load $name extension $label; skipping it',
+            error: err is ExtensionLoadException ? err.cause : err,
             stackTrace: stack,
           );
         }
@@ -1260,6 +1281,7 @@ class ExtensionService with ChangeNotifier {
 
   Future<ExtensionService> init() async {
     await rust.RustLib.init();
+    rust.runtimeLogStream().listen(_logRuntimeRecord);
     await _registerAdapter(
       'dion',
       () async => rust.ProxyAdapter.initDion(client: await getClient('dion')),
@@ -1286,6 +1308,17 @@ class ExtensionService with ChangeNotifier {
     }
     await reload();
     return this;
+  }
+
+  static void _logRuntimeRecord(rust.RuntimeLogRecord record) {
+    final level = switch (record.level) {
+      'error' => Level.error,
+      'warn' => Level.warning,
+      'info' => Level.info,
+      'debug' => Level.debug,
+      _ => Level.trace,
+    };
+    logger.log(level, '[runtime ${record.target}] ${record.message}');
   }
 
   void _registerMockExtension() {
