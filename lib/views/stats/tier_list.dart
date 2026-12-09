@@ -5,15 +5,20 @@ import 'package:awesome_extensions/awesome_extensions.dart' hide NavigatorExt;
 import 'package:dionysos/data/activity/rating.dart';
 import 'package:dionysos/data/entry/entry_saved.dart';
 import 'package:dionysos/data/rating.dart';
+import 'package:dionysos/data/settings/appsettings.dart';
 import 'package:dionysos/service/rating.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/media_type.dart';
+import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/service.dart';
+import 'package:dionysos/utils/share_image.dart';
 import 'package:dionysos/views/activity/insights/insight_widgets.dart';
 import 'package:dionysos/views/stats/rating_common.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
 import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/progress.dart';
 import 'package:dionysos/widgets/scaffold.dart';
+import 'package:dionysos/widgets/settings/setting_toggle.dart';
 import 'package:flutter/material.dart' show Icons;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
@@ -39,10 +44,10 @@ class _TierListViewState extends State<TierListView>
     with StateDisposeScopeMixin, RatedLibraryMixin {
   late final ScrollController _scroll = ScrollController()..disposedBy(scope);
   final _rowKeys = <int?, GlobalKey>{};
+  final _captureKey = GlobalKey();
   ScrollableState? _scrollable;
   EdgeDraggingAutoScroller? _autoScroller;
 
-  bool _showScores = true;
   bool _showAllUnrated = false;
   EntrySaved? _dragging;
   _Target? _target;
@@ -51,6 +56,16 @@ class _TierListViewState extends State<TierListView>
   void initState() {
     super.initState();
     scope.addDispose(() => _autoScroller?.stopAutoScroll());
+    final display = settings.library.rating.tierList;
+    Observer(
+      () => setState(() {}),
+      Listenable.merge([
+        display.showScores,
+        display.showProgress,
+        display.showMedium,
+      ]),
+      callOnInit: false,
+    ).disposedBy(scope);
   }
 
   GlobalKey _rowKey(int? tier) => _rowKeys.putIfAbsent(tier, GlobalKey.new);
@@ -128,18 +143,37 @@ class _TierListViewState extends State<TierListView>
 
   @override
   Widget build(BuildContext context) {
+    final display = settings.library.rating.tierList;
+    final showScores = display.showScores.value;
     return NavScaff(
       title: const Text('Tier list'),
       actions: [
         DionIconbutton(
-          tooltip: _showScores ? 'Hide scores' : 'Show scores',
-          icon: Icon(_showScores ? Icons.pin : Icons.pin_outlined),
-          onPressed: () => setState(() => _showScores = !_showScores),
+          tooltip: showScores ? 'Hide scores' : 'Show scores',
+          icon: Icon(showScores ? Icons.pin : Icons.pin_outlined),
+          onPressed: () => display.showScores.value = !showScores,
         ),
         DionIconbutton(
-          tooltip: 'Tier gap',
+          tooltip: 'Share as image',
+          icon: const Icon(Icons.share),
+          onPressed: libraryLoaded
+              ? () => shareBoundaryAsImage(_captureKey, name: 'tier-list')
+              : null,
+        ),
+        DionIconbutton(
+          tooltip: 'Options',
           icon: const Icon(Icons.tune),
-          onPressed: () => showTierGapDialog(context),
+          onPressed: () => showRatingOptionsDialog(
+            context,
+            extra: [
+              SettingToggle(title: 'Show scores', setting: display.showScores),
+              SettingToggle(
+                title: 'Show progress',
+                setting: display.showProgress,
+              ),
+              SettingToggle(title: 'Show medium', setting: display.showMedium),
+            ],
+          ),
         ),
       ],
       child: !libraryLoaded
@@ -236,26 +270,39 @@ class _TierListViewState extends State<TierListView>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (final (index, tier) in tiers.indexed)
-          _buildRow(
-            context,
-            tier: index,
-            entries: [for (final item in tier.items) item.value],
-            label: TierBadge(
-              index: index,
-              size: 30,
-              placeholder: tier.isPlaceholder,
+        RepaintBoundary(
+          key: _captureKey,
+          child: ColoredBox(
+            color: context.isDarkMode
+                ? DionColors.surfaceDark
+                : DionColors.surfaceLight,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, tier) in tiers.indexed)
+                  _buildRow(
+                    context,
+                    tier: index,
+                    entries: [for (final item in tier.items) item.value],
+                    label: TierBadge(
+                      index: index,
+                      size: 30,
+                      placeholder: tier.isPlaceholder,
+                    ),
+                    caption: tier.isPlaceholder
+                        ? 'empty'
+                        : tier.top == tier.bottom
+                        ? tier.top.toStringAsFixed(1)
+                        : '${tier.bottom.toStringAsFixed(1)}–'
+                              '${tier.top.toStringAsFixed(1)}',
+                    color: DionColors.tier(index)
+                        .withValues(alpha: tier.isPlaceholder ? 0.08 : 0.16),
+                    empty: 'Drop entries here',
+                  ),
+              ],
             ),
-            caption: tier.isPlaceholder
-                ? 'empty'
-                : tier.top == tier.bottom
-                ? tier.top.toStringAsFixed(1)
-                : '${tier.bottom.toStringAsFixed(1)}–'
-                      '${tier.top.toStringAsFixed(1)}',
-            color: DionColors.tier(index)
-                .withValues(alpha: tier.isPlaceholder ? 0.08 : 0.16),
-            empty: 'Drop entries here',
           ),
+        ),
         _buildRow(
           context,
           tier: null,
@@ -428,12 +475,18 @@ class _TierListViewState extends State<TierListView>
   }
 
   Widget _buildTile(BuildContext context, EntrySaved entry) {
-    final tile = _Tile(entry: entry, showScore: _showScores);
+    final display = settings.library.rating.tierList;
+    final tile = _Tile(
+      entry: entry,
+      showScore: display.showScores.value,
+      showProgress: display.showProgress.value,
+      showMedium: display.showMedium.value,
+    );
     final feedback = DefaultTextStyle(
       style: DionTypography.bodySmall(context.textPrimary),
       child: Transform.translate(
         offset: const Offset(-_tileWidth / 2, -_tileHeight / 2),
-        child: _Tile(entry: entry, showScore: _showScores),
+        child: tile,
       ),
     );
     final whileDragging = Opacity(opacity: 0.3, child: tile);
@@ -470,13 +523,22 @@ class _TierListViewState extends State<TierListView>
 class _Tile extends StatelessWidget {
   final EntrySaved entry;
   final bool showScore;
+  final bool showProgress;
+  final bool showMedium;
 
-  const _Tile({required this.entry, required this.showScore});
+  const _Tile({
+    required this.entry,
+    required this.showScore,
+    required this.showProgress,
+    required this.showMedium,
+  });
 
   @override
   Widget build(BuildContext context) {
     final rating = entry.userRating;
     const white = Color(0xFFFFFFFF);
+    final total = entry.totalEpisodes;
+    final done = entry.latestEpisode;
     return SizedBox(
       width: _tileWidth,
       height: _tileHeight,
@@ -500,28 +562,58 @@ class _Tile extends StatelessWidget {
                       colors: [Color(0x00000000), Color(0xC0000000)],
                     ),
                   ),
-                  child: Text(
-                    entry.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    textScaler: TextScaler.noScaling,
-                    style: DionTypography.labelSmall(white)
-                        .copyWith(fontSize: 8.5, height: 1.15),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (showProgress && total > 0)
+                        _Pill(
+                          color: done >= total
+                              ? DionColors.success.withValues(alpha: 0.85)
+                              : const Color(0x99000000),
+                          child: Text(
+                            '$done/$total',
+                            textScaler: TextScaler.noScaling,
+                            style: DionTypography.labelSmall(white).copyWith(
+                              fontSize: 8,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ).paddingOnly(bottom: 2),
+                      Text(
+                        entry.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        textScaler: TextScaler.noScaling,
+                        style: DionTypography.labelSmall(white)
+                            .copyWith(fontSize: 8.5, height: 1.15),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
+            if (showMedium)
+              Positioned(
+                top: 2,
+                left: 2,
+                child: IgnorePointer(
+                  child: _Pill(
+                    color: const Color(0x99000000),
+                    child: Icon(entry.mediaType.icon, size: 10, color: white),
+                  ),
+                ),
+              ),
             if (showScore && rating != null)
               Positioned(
                 top: 2,
                 right: 2,
                 child: IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0x99000000),
-                      borderRadius: BorderRadius.circular(DionRadius.sm),
-                    ),
+                  child: _Pill(
+                    color: const Color(0x99000000),
                     child: Text(
                       rating.toStringAsFixed(2),
                       textScaler: TextScaler.noScaling,
@@ -537,6 +629,25 @@ class _Tile extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _Pill extends StatelessWidget {
+  final Color color;
+  final Widget child;
+
+  const _Pill({required this.color, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(DionRadius.sm),
+      ),
+      child: child,
     );
   }
 }

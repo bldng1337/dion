@@ -15,6 +15,8 @@ enum RatingStep {
   const RatingStep(this.size);
 }
 
+enum UnratedSort { title, progress, completion, length }
+
 double roundRating(double value) => (value * 10000).round() / 10000;
 
 double snapRating(double raw, RatingStep step) => roundRating(

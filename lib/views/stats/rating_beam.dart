@@ -7,6 +7,7 @@ import 'package:dionysos/data/rating.dart';
 import 'package:dionysos/service/rating.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/service.dart';
+import 'package:dionysos/utils/share_image.dart';
 import 'package:dionysos/views/stats/rating_common.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
 import 'package:dionysos/widgets/progress.dart';
@@ -20,8 +21,9 @@ import 'package:go_router/go_router.dart';
 
 const _pad = 28.0;
 const _basePointHeight = 110.0;
-const _minZoom = 0.5;
-const _maxZoom = 6.0;
+const _minZoom = 0.25;
+const _maxZoom = 40.0;
+const _zoomStep = 1.5;
 const _beamX = 54.0;
 const _chipsLeft = 66.0;
 const _laneGap = 6.0;
@@ -39,6 +41,7 @@ class _RatingBeamViewState extends State<RatingBeamView>
     with StateDisposeScopeMixin, RatedLibraryMixin {
   late final ScrollController _scroll = ScrollController()..disposedBy(scope);
   final _canvasKey = GlobalKey();
+  final _captureKey = GlobalKey();
   final _viewportKey = GlobalKey();
   ScrollableState? _scrollable;
   EdgeDraggingAutoScroller? _autoScroller;
@@ -246,17 +249,24 @@ class _RatingBeamViewState extends State<RatingBeamView>
         DionIconbutton(
           tooltip: 'Zoom out (Ctrl+scroll or pinch)',
           icon: const Icon(Icons.zoom_out),
-          onPressed: () => _zoomBy(1 / 1.4),
+          onPressed: _zoom > _minZoom ? () => _zoomBy(1 / _zoomStep) : null,
         ),
         DionIconbutton(
           tooltip: 'Zoom in (Ctrl+scroll or pinch)',
           icon: const Icon(Icons.zoom_in),
-          onPressed: () => _zoomBy(1.4),
+          onPressed: _zoom < _maxZoom ? () => _zoomBy(_zoomStep) : null,
         ),
         DionIconbutton(
-          tooltip: 'Tier gap',
+          tooltip: 'Share as image (at the current zoom)',
+          icon: const Icon(Icons.share),
+          onPressed: libraryLoaded
+              ? () => shareBoundaryAsImage(_captureKey, name: 'rating-beam')
+              : null,
+        ),
+        DionIconbutton(
+          tooltip: 'Options',
           icon: const Icon(Icons.tune),
-          onPressed: () => showTierGapDialog(context),
+          onPressed: () => showRatingOptionsDialog(context),
         ),
       ],
       child: !libraryLoaded
@@ -403,7 +413,7 @@ class _RatingBeamViewState extends State<RatingBeamView>
 
     final laneBottoms = List.filled(lanes, double.negativeInfinity);
     final chips = <Widget>[];
-    final leaders = <(double, Offset)>[];
+    final leaders = <(double, Offset, Color)>[];
     var height = _yOf(0) + _pad;
     for (final item in items) {
       final y = _yOf(item.rating);
@@ -420,8 +430,9 @@ class _RatingBeamViewState extends State<RatingBeamView>
       laneBottoms[lane] = top + RatingChip.height;
       height = math.max(height, top + RatingChip.height + 12);
       final left = _chipsLeft + lane * (chipWidth + _laneGap);
-      leaders.add((y, Offset(left, top + RatingChip.height / 2)));
       final entry = item.value;
+      final accent = colorForName(entry.title);
+      leaders.add((y, Offset(left, top + RatingChip.height / 2), accent));
       chips.add(
         Positioned(
           key: ObjectKey(entry),
@@ -436,6 +447,7 @@ class _RatingBeamViewState extends State<RatingBeamView>
                 entry: entry,
                 width: chipWidth,
                 highlighted: neighbours.contains(entry),
+                accent: accent,
               ),
             ),
           ),
@@ -444,74 +456,87 @@ class _RatingBeamViewState extends State<RatingBeamView>
     }
 
     final scheme = context.textTertiary;
-    return SizedBox(
-      key: _canvasKey,
-      width: width,
-      height: height,
-      child: Stack(
-        children: [
-          for (final (index, tier) in tiers.indexed) ...[
-            Positioned(
-              left: 4,
-              right: 4,
-              top: _yOf(tier.top) - 18,
-              height: _yOf(tier.bottom) - _yOf(tier.top) + 36,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: DionColors.tier(index)
-                      .withValues(alpha: tier.isPlaceholder ? 0.04 : 0.1),
-                  borderRadius: BorderRadius.circular(DionRadius.xl),
-                  border: Border.all(
-                    color: DionColors.tier(index)
-                        .withValues(alpha: tier.isPlaceholder ? 0.2 : 0.35),
+    return RepaintBoundary(
+      key: _captureKey,
+      child: ColoredBox(
+        color: context.isDarkMode
+            ? DionColors.surfaceDark
+            : DionColors.surfaceLight,
+        child: SizedBox(
+          key: _canvasKey,
+          width: width,
+          height: height,
+          child: Stack(
+            children: [
+              for (final (index, tier) in tiers.indexed) ...[
+                Positioned(
+                  left: 4,
+                  right: 4,
+                  top: _yOf(tier.top) - 18,
+                  height: _yOf(tier.bottom) - _yOf(tier.top) + 36,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: DionColors.tier(index)
+                          .withValues(alpha: tier.isPlaceholder ? 0.04 : 0.1),
+                      borderRadius: BorderRadius.circular(DionRadius.xl),
+                      border: Border.all(
+                        color: DionColors.tier(index)
+                            .withValues(alpha: tier.isPlaceholder ? 0.2 : 0.35),
+                      ),
+                    ),
+                    child: tier.isPlaceholder
+                        ? Padding(
+                            padding: const EdgeInsets.only(
+                              left: _chipsLeft - 4,
+                            ),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                'Empty tier, drop an entry here',
+                                style: DionTypography.labelSmall(scheme),
+                              ),
+                            ),
+                          )
+                        : null,
                   ),
                 ),
-                child: tier.isPlaceholder
-                    ? Padding(
-                        padding: const EdgeInsets.only(left: _chipsLeft - 4),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'Empty tier, drop an entry here',
-                            style: DionTypography.labelSmall(scheme),
-                          ),
-                        ),
-                      )
-                    : null,
+                Positioned(
+                  left: 8,
+                  top: (_yOf(tier.top) + _yOf(tier.bottom)) / 2 - 11,
+                  child: TierBadge(
+                    index: index,
+                    placeholder: tier.isPlaceholder,
+                  ),
+                ),
+              ],
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: _BeamPainter(
+                    pointHeight: _pointHeight,
+                    leaders: leaders,
+                    hover: _overTray ? null : hover,
+                    lineColor: scheme,
+                    labelStyle: DionTypography.labelSmall(scheme),
+                    guideLabelStyle: DionTypography.labelSmall(
+                      const Color(0xFF000000),
+                    ).copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
               ),
-            ),
-            Positioned(
-              left: 8,
-              top: (_yOf(tier.top) + _yOf(tier.bottom)) / 2 - 11,
-              child: TierBadge(index: index, placeholder: tier.isPlaceholder),
-            ),
-          ],
-          Positioned.fill(
-            child: CustomPaint(
-              painter: _BeamPainter(
-                pointHeight: _pointHeight,
-                leaders: leaders,
-                hover: _overTray ? null : hover,
-                lineColor: scheme,
-                labelStyle: DionTypography.labelSmall(scheme),
-                guideLabelStyle: DionTypography.labelSmall(
-                  const Color(0xFF000000),
-                ).copyWith(fontWeight: FontWeight.w700),
-              ),
-            ),
+              ...chips,
+              if (items.isEmpty && unratedEntries.isEmpty)
+                Positioned(
+                  left: _chipsLeft,
+                  right: DionSpacing.lg,
+                  top: _yOf(2.5) - 20,
+                  child: Text(
+                    'Add entries to your library to rate them here.',
+                    style: DionTypography.bodySmall(scheme),
+                  ),
+                ),
+            ],
           ),
-          ...chips,
-          if (items.isEmpty && unratedEntries.isEmpty)
-            Positioned(
-              left: _chipsLeft,
-              right: DionSpacing.lg,
-              top: _yOf(2.5) - 20,
-              child: Text(
-                'Add entries to your library to rate them here.',
-                style: DionTypography.bodySmall(scheme),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }
@@ -585,7 +610,7 @@ class _RatingBeamViewState extends State<RatingBeamView>
 class _BeamPainter extends CustomPainter {
   final double pointHeight;
 
-  final List<(double, Offset)> leaders;
+  final List<(double, Offset, Color)> leaders;
   final double? hover;
   final Color lineColor;
   final TextStyle labelStyle;
@@ -617,23 +642,35 @@ class _BeamPainter extends CustomPainter {
     final tick = Paint()
       ..color = lineColor.withValues(alpha: 0.6)
       ..strokeWidth = 1;
-    // Finer ticks appear once there is room for them.
-    final step = pointHeight >= 300
-        ? 0.1
-        : pointHeight >= 150
-        ? 0.25
-        : 0.5;
-    final count = (maxUserRating / step).round();
+    // Finer ticks and labels appear once there is room for them. Steps are
+    // in hundredths so the modulo checks stay exact.
+    final (step, labelStep, decimals) = switch (pointHeight) {
+      >= 3000 => (1, 5, 2),
+      >= 1200 => (5, 10, 1),
+      >= 300 => (10, 50, 1),
+      >= 150 => (25, 100, 0),
+      >= 60 => (50, 100, 0),
+      _ => (100, 100, 0),
+    };
+    final count = (maxUserRating * 100 / step).round();
+    final top = _yOf(maxUserRating);
     for (var i = 0; i <= count; i++) {
-      final rating = i * step;
+      final hundredths = i * step;
+      final rating = hundredths / 100;
       final y = _yOf(rating);
-      final whole = (rating - rating.roundToDouble()).abs() < 1e-6;
-      final half = whole ? 7.0 : 4.0;
+      if (y < top - 1 || y > size.height + 1) continue;
+      final whole = hundredths % 100 == 0;
+      final labeled = hundredths % labelStep == 0;
+      final half = whole
+          ? 7.0
+          : labeled
+          ? 5.0
+          : 3.0;
       canvas.drawLine(Offset(_beamX - half, y), Offset(_beamX + half, y), tick);
-      if (whole || pointHeight >= 300 && (i % 5 == 0)) {
+      if (labeled) {
         final label = TextPainter(
           text: TextSpan(
-            text: whole ? rating.toStringAsFixed(0) : rating.toStringAsFixed(1),
+            text: rating.toStringAsFixed(whole ? 0 : decimals),
             style: labelStyle,
           ),
           textDirection: TextDirection.ltr,
@@ -646,13 +683,18 @@ class _BeamPainter extends CustomPainter {
       }
     }
 
-    final leader = Paint()
-      ..color = lineColor.withValues(alpha: 0.45)
+    final leader = Paint()..strokeWidth = 1.5;
+    final dot = Paint();
+    final dotOutline = Paint()
+      ..color = lineColor
+      ..style = PaintingStyle.stroke
       ..strokeWidth = 1;
-    final dot = Paint()..color = lineColor;
-    for (final (y, chip) in leaders) {
+    for (final (y, chip, color) in leaders) {
+      leader.color = color.withValues(alpha: 0.75);
+      dot.color = color;
       canvas.drawLine(Offset(_beamX, y), chip, leader);
-      canvas.drawCircle(Offset(_beamX, y), 3.5, dot);
+      canvas.drawCircle(Offset(_beamX, y), 4.5, dot);
+      canvas.drawCircle(Offset(_beamX, y), 4.5, dotOutline);
     }
 
     final hover = this.hover;
@@ -695,7 +737,10 @@ class _BeamPainter extends CustomPainter {
       old.leaders.length != leaders.length ||
       !_sameLeaders(old.leaders, leaders);
 
-  static bool _sameLeaders(List<(double, Offset)> a, List<(double, Offset)> b) {
+  static bool _sameLeaders(
+    List<(double, Offset, Color)> a,
+    List<(double, Offset, Color)> b,
+  ) {
     for (var i = 0; i < a.length; i++) {
       if (a[i] != b[i]) return false;
     }

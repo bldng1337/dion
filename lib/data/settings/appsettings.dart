@@ -403,6 +403,33 @@ final settings = (
         0.35,
         const PreferenceDoubleMetaData('library.rating.tiergap'),
       )..addCollection(preferenceCollection),
+      unratedSort: Setting(
+        UnratedSort.title,
+        const PreferenceEnumMetaData(
+          'library.rating.unratedsort',
+          UnratedSort.values,
+          labels: {
+            UnratedSort.title: 'Title',
+            UnratedSort.progress: 'Episodes finished',
+            UnratedSort.completion: 'Completion',
+            UnratedSort.length: 'Total episodes',
+          },
+        ),
+      )..addCollection(preferenceCollection),
+      tierList: (
+        showScores: Setting(
+          true,
+          const PreferenceBoolMetaData('library.rating.tierlist.scores'),
+        )..addCollection(preferenceCollection),
+        showProgress: Setting(
+          true,
+          const PreferenceBoolMetaData('library.rating.tierlist.progress'),
+        )..addCollection(preferenceCollection),
+        showMedium: Setting(
+          true,
+          const PreferenceBoolMetaData('library.rating.tierlist.medium'),
+        )..addCollection(preferenceCollection),
+      ),
     ),
   ),
   audioBookSettings: (
