@@ -140,33 +140,6 @@ Future<void> showRatingOptionsDialog(
   );
 }
 
-class TierBadge extends StatelessWidget {
-  final int index;
-  final double size;
-  final bool placeholder;
-
-  const TierBadge({
-    super.key,
-    required this.index,
-    this.size = 22,
-    this.placeholder = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final color = DionColors.tier(index);
-    return Text(
-      tierLabel(index),
-      textScaler: TextScaler.noScaling,
-      style: TextStyle(
-        fontSize: size * 0.52,
-        fontWeight: FontWeight.w800,
-        color: const Color(0xFFFFFFFF),
-      ),
-    );
-  }
-}
-
 class RatingChip extends StatelessWidget {
   final EntrySaved entry;
   final double width;

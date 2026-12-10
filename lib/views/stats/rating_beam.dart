@@ -503,9 +503,14 @@ class _RatingBeamViewState extends State<RatingBeamView>
                 Positioned(
                   left: 8,
                   top: (_yOf(tier.top) + _yOf(tier.bottom)) / 2 - 11,
-                  child: TierBadge(
-                    index: index,
-                    placeholder: tier.isPlaceholder,
+                  child: Text(
+                    tierLabel(index),
+                    textScaler: TextScaler.noScaling,
+                    style: const TextStyle(
+                      fontSize: 22 * 0.52,
+                      fontWeight: FontWeight.w800,
+                      color: Color(0xFFFFFFFF),
+                    ),
                   ),
                 ),
               ],

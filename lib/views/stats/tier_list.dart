@@ -284,10 +284,14 @@ class _TierListViewState extends State<TierListView>
                     context,
                     tier: index,
                     entries: [for (final item in tier.items) item.value],
-                    label: TierBadge(
-                      index: index,
-                      size: 30,
-                      placeholder: tier.isPlaceholder,
+                    label: Text(
+                      tierLabel(index),
+                      textScaler: TextScaler.noScaling,
+                      style: const TextStyle(
+                        fontSize: 30 * 0.52,
+                        fontWeight: FontWeight.w800,
+                        color:  Color(0xFFFFFFFF),
+                      ),
                     ),
                     caption: tier.isPlaceholder
                         ? 'empty'
