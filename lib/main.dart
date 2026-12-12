@@ -1,11 +1,15 @@
+import 'dart:async';
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:dionysos/data/settings/appsettings.dart';
 import 'package:dionysos/routes.dart';
+import 'package:dionysos/service/lansync/lansync_service.dart';
 import 'package:dionysos/service/periodic_service.dart';
 import 'package:dionysos/service/preference.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/log.dart';
+import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/utils/theme.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -20,8 +24,30 @@ GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
 
 GoRouter? appRouter;
 
+Future<bool>? _exitShutdown;
+
+Future<AppExitResponse> _handleExitRequest() async {
+  final clean = await (_exitShutdown ??= _shutdownForExit());
+  if (Platform.isWindows && !clean) {
+    exit(0);
+  }
+  return AppExitResponse.exit;
+}
+
+Future<bool> _shutdownForExit() async {
+  if (!has<LanSyncService>()) return true;
+  final lanSync = locate<LanSyncService>();
+  final tailnetUsed = lanSync.tailnet.wasInitialized;
+  final clean = await lanSync.shutdown();
+  if (Platform.isWindows && clean && tailnetUsed) {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+  }
+  return clean;
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  AppLifecycleListener(onExitRequested: _handleExitRequest);
   FlutterError.onError = (details) {
     logger.e(
       'FlutterError',

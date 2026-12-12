@@ -78,9 +78,11 @@ class TailnetTransport {
   List<TailscaleNode> _lastNodes = const [];
   final Map<String, DiscoveredPeer> _known = {};
   final Set<String> _probing = {};
+  final Set<_ActiveBridge> _activeBridges = {};
   final Map<String, Future<_Forwarder>> _forwarders = {};
 
   bool get isActive => state.value.phase != TailnetPhase.off;
+  bool get wasInitialized => _initialized != null;
 
   Future<void> start({String? authKey, Uri? controlUrl}) => _lock.run(() async {
     _wanted = true;
@@ -103,6 +105,12 @@ class TailnetTransport {
         controlUrl: controlUrl,
         timeout: _upTimeout,
       );
+      if (!_wanted) {
+        await _teardown();
+        await _down();
+        state.value = TailnetState.off;
+        return;
+      }
       await _apply(status);
     } catch (e, st) {
       logger.w('Tailnet sync: failed to start', error: e, stackTrace: st);
@@ -118,6 +126,35 @@ class TailnetTransport {
     await _down();
     state.value = TailnetState.off;
   });
+
+  Future<bool> shutdown({
+    Duration timeout = const Duration(seconds: 2),
+  }) async {
+    _wanted = false;
+    final stopwatch = Stopwatch()..start();
+    var completed = true;
+    try {
+      await _teardown().timeout(timeout);
+    } on TimeoutException {
+      completed = false;
+    } catch (e) {
+      logger.w('Tailnet sync: teardown during shutdown failed', error: e);
+    }
+    if (_initialized != null) {
+      final remaining = timeout - stopwatch.elapsed;
+      if (remaining <= Duration.zero) {
+        completed = false;
+      } else {
+        try {
+          await _down().timeout(remaining);
+        } on TimeoutException {
+          completed = false;
+        }
+      }
+    }
+    state.value = TailnetState.off;
+    return completed;
+  }
 
   Future<void> logout() => _lock.run(() async {
     _wanted = false;
@@ -215,8 +252,12 @@ class TailnetTransport {
   }
 
   Future<void> _bind() async {
-    if (_listener != null) return;
+    if (_listener != null || !_wanted) return;
     final listener = await _ts.tcp.bind(port: dionSyncTailnetPort);
+    if (!_wanted) {
+      await listener.close();
+      return;
+    }
     _listener = listener;
     listener.connections.listen(
       (connection) => unawaited(_onInbound(connection)),
@@ -229,7 +270,7 @@ class TailnetTransport {
 
   Future<void> _onInbound(TailscaleConnection remote) async {
     final port = _localPort();
-    if (port == null) {
+    if (port == null || !_wanted) {
       await remote.abort();
       return;
     }
@@ -241,7 +282,7 @@ class TailnetTransport {
       await remote.abort();
       return;
     }
-    await _bridge(remote, local);
+    await _bridge(remote, local, _activeBridges);
   }
 
   Future<void> _teardown() async {
@@ -259,6 +300,11 @@ class TailnetTransport {
         logger.w('Tailnet sync: failed to close listener', error: e);
       }
     }
+    final bridges = _activeBridges.toList();
+    _activeBridges.clear();
+    await Future.wait([
+      for (final bridge in bridges) bridge.abort(),
+    ]);
     final forwarders = _forwarders.values.toList();
     _forwarders.clear();
     for (final forwarder in forwarders) {
@@ -341,7 +387,12 @@ class TailnetTransport {
 
   Future<String> _forwarderUrl(String host, int port) async {
     final key = '$host:$port';
-    final forwarder = _forwarders[key] ??= _Forwarder.open(_ts.tcp, host, port);
+    final forwarder = _forwarders[key] ??= _Forwarder.open(
+      _ts.tcp,
+      host,
+      port,
+      _activeBridges,
+    );
     try {
       return (await forwarder).url;
     } catch (_) {
@@ -372,6 +423,18 @@ class TailnetTransport {
   }
 }
 
+class _ActiveBridge {
+  final TailscaleConnection remote;
+  final Socket local;
+
+  _ActiveBridge(this.remote, this.local);
+
+  Future<void> abort() async {
+    local.destroy();
+    await remote.abort().catchError((Object _) {});
+  }
+}
+
 class _Forwarder {
   final ServerSocket _server;
   final String url;
@@ -379,7 +442,12 @@ class _Forwarder {
   _Forwarder._(this._server)
     : url = lanSyncHttpUrl(InternetAddress.loopbackIPv4, _server.port);
 
-  static Future<_Forwarder> open(Tcp tcp, String host, int port) async {
+  static Future<_Forwarder> open(
+    Tcp tcp,
+    String host,
+    int port,
+    Set<_ActiveBridge> activeBridges,
+  ) async {
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     server.listen((local) async {
       final TailscaleConnection remote;
@@ -390,7 +458,7 @@ class _Forwarder {
         local.destroy();
         return;
       }
-      await _bridge(remote, local);
+      await _bridge(remote, local, activeBridges);
     });
     return _Forwarder._(server);
   }
@@ -398,7 +466,13 @@ class _Forwarder {
   Future<void> close() => _server.close();
 }
 
-Future<void> _bridge(TailscaleConnection remote, Socket local) async {
+Future<void> _bridge(
+  TailscaleConnection remote,
+  Socket local,
+  Set<_ActiveBridge> activeBridges,
+) async {
+  final entry = _ActiveBridge(remote, local);
+  activeBridges.add(entry);
   try {
     await Future.wait([
       local.addStream(remote.input).then((_) => local.close()),
@@ -410,6 +484,7 @@ Future<void> _bridge(TailscaleConnection remote, Socket local) async {
     // the failure to whoever was using it.
     await remote.abort().catchError((Object _) {});
   } finally {
+    activeBridges.remove(entry);
     local.destroy();
   }
 }

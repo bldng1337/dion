@@ -91,7 +91,7 @@ dependencies:
   tailscale:
     git:
       url: https://github.com/bldng1337/tailscale_dart.git
-      ref: 608a64e07c2d1b0263db28fd39dd2d72e3373808
+      ref: 094857e9f70afdd7eb51ed9b67cdfdf2e2af0c6c
 
   epub_view: ^3.3.0
   pdfrx: ^2.6.1

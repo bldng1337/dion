@@ -222,6 +222,32 @@ class LanSyncService extends ChangeNotifier {
     notifyListeners();
   });
 
+  Future<bool> shutdown({
+    Duration timeout = const Duration(seconds: 2),
+  }) async {
+    _running = false;
+    liveSync.stop();
+    _autoSyncDebouncer?.cancel();
+    _tailnetRestartDebouncer.cancel();
+    _renameDebouncer.cancel();
+
+    var completed = true;
+    try {
+      final results = await Future.wait<bool>([
+        tailnet.shutdown(timeout: timeout),
+        discovery.stopAdvertising().then((_) => true, onError: (_) => true),
+        discovery.stopScanning().then((_) => true, onError: (_) => true),
+        server.stop().then((_) => true, onError: (_) => true),
+      ]).timeout(timeout);
+      completed = results.every((ok) => ok);
+    } on TimeoutException {
+      completed = false;
+    } catch (e) {
+      logger.w('LAN sync: shutdown failed', error: e);
+    }
+    return completed;
+  }
+
   Future<void> _applyTailnet() {
     if (_running && settings.sync.lan.tailscale.enabled.value) {
       return connectTailnet();
