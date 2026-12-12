@@ -1,5 +1,7 @@
 import 'package:awesome_extensions/awesome_extensions.dart' hide NavigatorExt;
+import 'package:dionysos/service/lansync/lansync_service.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/activity/insights/insight_card.dart';
 import 'package:dionysos/views/activity/insights/insight_widgets.dart';
 import 'package:flutter/material.dart';
@@ -49,6 +51,19 @@ class DevicesCard extends InsightCard<DevicesData> {
       ..sort((a, b) => b.value.compareTo(a.value));
     final total = sorted.fold(Duration.zero, (sum, e) => sum + e.value);
     if (total < const Duration(minutes: 30)) return null;
+
+    // Prefer current names over stale ones stamped on older activities.
+    if (has<LanSyncService>()) {
+      final lanSync = locate<LanSyncService>();
+      if (lanSync.identity.name.trim().isNotEmpty) {
+        nameById[lanSync.identity.deviceId] = lanSync.identity.name.trim();
+      }
+      for (final paired in lanSync.pairingStore.devices) {
+        if (paired.name.trim().isNotEmpty) {
+          nameById[paired.deviceId] = paired.name.trim();
+        }
+      }
+    }
 
     final shown = [
       for (final (i, entry) in sorted.take(3).indexed)

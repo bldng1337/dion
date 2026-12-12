@@ -97,7 +97,7 @@ class LanDiscovery {
     try {
       _registration = await pending.timeout(_mdnsTimeout);
       _advertising = true;
-      logger.i('LAN sync: advertising $_identity.name on port $port');
+      logger.i('LAN sync: advertising ${_identity.name} on port $port');
     } on TimeoutException catch (e) {
       // The registration can still complete later; nothing would hold it to
       // unregister then, so it is undone as soon as it arrives.

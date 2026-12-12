@@ -9,6 +9,7 @@ import 'package:dionysos/service/lansync/identity.dart';
 import 'package:dionysos/service/lansync/pairing_store.dart';
 import 'package:dionysos/service/lansync/protocol.dart';
 import 'package:dionysos/service/lansync/signing.dart';
+import 'package:dionysos/service/lansync/sync_task.dart';
 import 'package:metis/adapter/sync/repo.dart';
 
 /// Callback used to ask the local user (acting as A, the initiator) to
@@ -23,6 +24,7 @@ typedef InitiatorPrompt = Future<bool> Function(
 // be able to hold it forever. Installing is slow: the peer downloads the
 // extension before answering.
 const _connectTimeout = Duration(seconds: 10);
+const _unpairTimeout = Duration(seconds: 5);
 const _extensionListTimeout = Duration(seconds: 30);
 const _extensionInstallTimeout = Duration(minutes: 3);
 // Each network step of the pairing handshake; the user's own decision in
@@ -65,7 +67,17 @@ Future<(int, String)> _postPairingStep(
 class LanSyncClient {
   final DeviceIdentity _identity;
 
-  LanSyncClient(this._identity);
+  /// Notified whenever an authenticated peer response carries its current name.
+  void Function(String deviceId, String fingerprint, String name)? onPeerName;
+
+  LanSyncClient(this._identity, {this.onPeerName});
+
+  void _recordPeerName(PairedDevice device, HttpClientResponse res) {
+    final name = decodeDeviceNameHeader(res.headers.value(deviceNameHeader));
+    if (name != null) {
+      onPeerName?.call(device.deviceId, device.fingerprint, name);
+    }
+  }
 
   Future<DeviceInfo> fetchInfo(
     DiscoveredPeerOrAddress peer, {
@@ -91,6 +103,7 @@ class LanSyncClient {
       if (peerFp == null || peerFp != info.fingerprint) {
         throw LanSyncException('peer cert fingerprint mismatch');
       }
+      onPeerName?.call(info.deviceId, info.fingerprint, info.name);
       return info;
     }
 
@@ -311,13 +324,50 @@ class LanSyncClient {
     required String baseUrl,
     required SyncRepo syncRepo,
     void Function(int progress, int total)? onProgress,
+    SyncCancelToken? cancelToken,
   }) async {
+    if (cancelToken?.isCancelled ?? false) {
+      throw const SyncCancelledException();
+    }
     final client = _mtlsHttpClientFor(pairedDevice);
+    cancelToken?.onCancel(() => client.close(force: true));
     final remote = SyncHttpClient(url: baseUrl, client: client);
     try {
       await syncRepo.sync(remote, onProgress: onProgress);
+    } catch (_) {
+      if (cancelToken?.isCancelled ?? false) {
+        throw const SyncCancelledException();
+      }
+      rethrow;
     } finally {
       remote.dispose();
+    }
+  }
+
+  /// Tells an online paired peer that this device has unpaired it, so both
+  /// sides drop the pairing cleanly.
+  Future<void> notifyUnpair({
+    required PairedDevice pairedDevice,
+    required String baseUrl,
+  }) async {
+    final client = _mtlsHttpClientFor(pairedDevice);
+    Future<void> send() async {
+      final req = await client.postUrl(Uri.parse('$baseUrl/unpair'));
+      req.headers.contentType = ContentType.json;
+      req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
+      req.headers.set(deviceNameHeader, encodeDeviceNameHeader(_identity.name));
+      req.write('{}');
+      final res = await req.close();
+      await _readBody(res);
+      if (res.statusCode != HttpStatus.ok) {
+        throw LanSyncException('unpair notify failed: ${res.statusCode}');
+      }
+    }
+
+    try {
+      await send().timeout(_unpairTimeout);
+    } finally {
+      client.close(force: true);
     }
   }
 
@@ -327,14 +377,21 @@ class LanSyncClient {
   Future<List<ExtensionSyncInfo>> fetchPeerExtensions({
     required PairedDevice pairedDevice,
     required String baseUrl,
+    SyncCancelToken? cancelToken,
   }) async {
+    if (cancelToken?.isCancelled ?? false) {
+      throw const SyncCancelledException();
+    }
     final client = _mtlsHttpClientFor(pairedDevice);
+    cancelToken?.onCancel(() => client.close(force: true));
     Future<List<ExtensionSyncInfo>> fetch() async {
       final req = await client.postUrl(Uri.parse('$baseUrl/extensions/list'));
       req.headers.contentType = ContentType.json;
       req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
+      req.headers.set(deviceNameHeader, encodeDeviceNameHeader(_identity.name));
       req.write('{}');
       final res = await req.close();
+      _recordPeerName(pairedDevice, res);
       final body = await _readBody(res);
       if (res.statusCode != HttpStatus.ok) {
         throw LanSyncException(
@@ -349,8 +406,81 @@ class LanSyncClient {
 
     try {
       return await fetch().timeout(_extensionListTimeout);
+    } catch (_) {
+      if (cancelToken?.isCancelled ?? false) {
+        throw const SyncCancelledException();
+      }
+      rethrow;
     } finally {
       client.close(force: true);
+    }
+  }
+
+  /// Asks a paired peer to install a batch of extensions in one request,
+  /// falling back to per-extension requests for older peers that do not expose
+  /// `/extensions/install-batch`.
+  Future<void> installPeerExtensions({
+    required PairedDevice pairedDevice,
+    required String baseUrl,
+    required List<ExtensionSyncInfo> extensions,
+    SyncCancelToken? cancelToken,
+  }) async {
+    if (extensions.isEmpty) return;
+    if (cancelToken?.isCancelled ?? false) {
+      throw const SyncCancelledException();
+    }
+    final client = _mtlsHttpClientFor(pairedDevice);
+    cancelToken?.onCancel(() => client.close(force: true));
+    var fallback = false;
+    Future<void> sendBatch() async {
+      final req = await client.postUrl(
+        Uri.parse('$baseUrl/extensions/install-batch'),
+      );
+      req.headers.contentType = ContentType.json;
+      req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
+      req.headers.set(deviceNameHeader, encodeDeviceNameHeader(_identity.name));
+      req.write(
+        jsonEncode({
+          'extensions': [for (final e in extensions) e.toJson()],
+        }),
+      );
+      final res = await req.close();
+      _recordPeerName(pairedDevice, res);
+      final body = await _readBody(res);
+      if (res.statusCode == HttpStatus.notFound) {
+        fallback = true;
+        return;
+      }
+      if (res.statusCode != HttpStatus.ok) {
+        throw LanSyncException(
+          'extensions/install-batch failed: ${res.statusCode} $body',
+        );
+      }
+    }
+
+    try {
+      await sendBatch().timeout(_extensionListTimeout);
+    } catch (_) {
+      if (cancelToken?.isCancelled ?? false) {
+        throw const SyncCancelledException();
+      }
+      rethrow;
+    } finally {
+      client.close(force: true);
+    }
+
+    if (fallback) {
+      for (final info in extensions) {
+        if (cancelToken?.isCancelled ?? false) {
+          throw const SyncCancelledException();
+        }
+        await installPeerExtension(
+          pairedDevice: pairedDevice,
+          baseUrl: baseUrl,
+          info: info,
+          cancelToken: cancelToken,
+        );
+      }
     }
   }
 
@@ -360,16 +490,23 @@ class LanSyncClient {
     required PairedDevice pairedDevice,
     required String baseUrl,
     required ExtensionSyncInfo info,
+    SyncCancelToken? cancelToken,
   }) async {
+    if (cancelToken?.isCancelled ?? false) {
+      throw const SyncCancelledException();
+    }
     final client = _mtlsHttpClientFor(pairedDevice);
+    cancelToken?.onCancel(() => client.close(force: true));
     Future<void> install() async {
       final req = await client.postUrl(
         Uri.parse('$baseUrl/extensions/install'),
       );
       req.headers.contentType = ContentType.json;
       req.headers.set(protocolVersionHeader, '$dionSyncProtocolVersion');
+      req.headers.set(deviceNameHeader, encodeDeviceNameHeader(_identity.name));
       req.write(info.encode());
       final res = await req.close();
+      _recordPeerName(pairedDevice, res);
       final body = await _readBody(res);
       if (res.statusCode != HttpStatus.ok) {
         throw LanSyncException(
@@ -380,6 +517,11 @@ class LanSyncClient {
 
     try {
       await install().timeout(_extensionInstallTimeout);
+    } catch (_) {
+      if (cancelToken?.isCancelled ?? false) {
+        throw const SyncCancelledException();
+      }
+      rethrow;
     } finally {
       client.close(force: true);
     }

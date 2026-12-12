@@ -29,12 +29,32 @@ class _SettingTextboxState extends State<SettingTextbox>
   late final TextEditingController _controller = TextEditingController(
     text: widget.setting.value,
   )..disposedBy(scope);
+  late final FocusNode _focusNode = FocusNode()..disposedBy(scope);
   late final Observer _settingObserver = Observer(
     _syncFromSetting,
     widget.setting,
     callOnInit: false,
     callIndirectly: false,
   )..disposedBy(scope);
+
+  @override
+  void initState() {
+    super.initState();
+    Observer(
+      () {
+        if (!_focusNode.hasFocus) _applyControllerToSetting();
+      },
+      _focusNode,
+      callOnInit: false,
+      callIndirectly: false,
+    ).disposedBy(scope);
+  }
+
+  @override
+  void dispose() {
+    _applyControllerToSetting();
+    super.dispose();
+  }
 
   void _syncFromSetting() {
     final newText = widget.setting.value;
@@ -93,6 +113,7 @@ class _SettingTextboxState extends State<SettingTextbox>
           const SizedBox(height: DionSpacing.sm),
           DionTextbox(
             controller: _controller,
+            focusNode: _focusNode,
             onSubmitted: (_) => _applyControllerToSetting(),
             onTapOutside: (_) => _applyControllerToSetting(),
             maxLines: 1,

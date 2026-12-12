@@ -75,14 +75,18 @@ class TailnetTransport {
   StreamSubscription<List<TailscaleNode>>? _nodesSub;
   Timer? _reprobe;
   String? _selfNodeId;
+  String? _activeHostname;
   List<TailscaleNode> _lastNodes = const [];
   final Map<String, DiscoveredPeer> _known = {};
+  final Map<String, String> _knownHostNames = {};
   final Set<String> _probing = {};
   final Set<_ActiveBridge> _activeBridges = {};
   final Map<String, Future<_Forwarder>> _forwarders = {};
 
   bool get isActive => state.value.phase != TailnetPhase.off;
   bool get wasInitialized => _initialized != null;
+  bool get needsHostnameRestart =>
+      isActive && _activeHostname != null && _activeHostname != _hostname();
 
   Future<void> start({String? authKey, Uri? controlUrl}) => _lock.run(() async {
     _wanted = true;
@@ -99,8 +103,10 @@ class TailnetTransport {
         await _teardown();
         await _down();
       }
+      final hostname = _hostname();
+      _activeHostname = hostname;
       final status = await _ts.up(
-        hostname: _hostname(),
+        hostname: hostname,
         authKey: authKey,
         controlUrl: controlUrl,
         timeout: _upTimeout,
@@ -127,9 +133,7 @@ class TailnetTransport {
     state.value = TailnetState.off;
   });
 
-  Future<bool> shutdown({
-    Duration timeout = const Duration(seconds: 2),
-  }) async {
+  Future<bool> shutdown({Duration timeout = const Duration(seconds: 2)}) async {
     _wanted = false;
     final stopwatch = Stopwatch()..start();
     var completed = true;
@@ -220,7 +224,7 @@ class TailnetTransport {
           },
         );
         _reprobe ??= Timer.periodic(_reprobeInterval, (_) {
-          _onNodes(_lastNodes);
+          _onNodes(_lastNodes, refreshKnown: true);
         });
         state.value = TailnetState(TailnetPhase.running, address: status.ipv4);
       case NodeState.needsLogin:
@@ -302,9 +306,7 @@ class TailnetTransport {
     }
     final bridges = _activeBridges.toList();
     _activeBridges.clear();
-    await Future.wait([
-      for (final bridge in bridges) bridge.abort(),
-    ]);
+    await Future.wait([for (final bridge in bridges) bridge.abort()]);
     final forwarders = _forwarders.values.toList();
     _forwarders.clear();
     for (final forwarder in forwarders) {
@@ -316,11 +318,13 @@ class TailnetTransport {
     }
     _lastNodes = const [];
     _known.clear();
+    _knownHostNames.clear();
     _probing.clear();
+    _activeHostname = null;
     peers.value = const [];
   }
 
-  void _onNodes(List<TailscaleNode> nodes) {
+  void _onNodes(List<TailscaleNode> nodes, {bool refreshKnown = false}) {
     _lastNodes = nodes;
     final candidates = <String, TailscaleNode>{
       for (final node in nodes)
@@ -333,18 +337,25 @@ class TailnetTransport {
     final before = _known.length;
     _known.removeWhere((id, peer) {
       if (candidates[id]?.ipv4 == peer.address.address) return false;
+      _knownHostNames.remove(id);
       unawaited(_dropForwarder(peer.address.address, dionSyncTailnetPort));
       return true;
     });
     if (_known.length != before) _publish();
     for (final node in candidates.values) {
-      if (_known.containsKey(node.stableNodeId)) continue;
+      final isKnown = _known.containsKey(node.stableNodeId);
+      final hostRenamed =
+          isKnown && _knownHostNames[node.stableNodeId] != node.hostName;
+      if (isKnown && !refreshKnown && !hostRenamed) continue;
       if (_probing.contains(node.stableNodeId)) continue;
-      unawaited(_probe(node));
+      unawaited(_probe(node, keepExistingOnFailure: isKnown));
     }
   }
 
-  Future<void> _probe(TailscaleNode node) async {
+  Future<void> _probe(
+    TailscaleNode node, {
+    bool keepExistingOnFailure = false,
+  }) async {
     final generation = _generation;
     final ip = node.ipv4!;
     _probing.add(node.stableNodeId);
@@ -359,7 +370,7 @@ class TailnetTransport {
         (n) => n.stableNodeId == node.stableNodeId && n.online && n.ipv4 == ip,
       );
       if (!stillThere) return;
-      _known[node.stableNodeId] = DiscoveredPeer(
+      final updated = DiscoveredPeer(
         deviceId: info.deviceId,
         name: info.name,
         protocolVersion: info.protocolVersion,
@@ -369,11 +380,19 @@ class TailnetTransport {
         transport: PeerTransport.tailnet,
         httpUrl: url,
       );
-      _publish();
+      final previous = _known[node.stableNodeId];
+      _known[node.stableNodeId] = updated;
+      _knownHostNames[node.stableNodeId] = node.hostName;
+      if (previous == null ||
+          previous.name != updated.name ||
+          previous.fingerprint != updated.fingerprint ||
+          previous.protocolVersion != updated.protocolVersion) {
+        _publish();
+      }
     } catch (e) {
       logger.d('Tailnet sync: ${node.hostName} ($ip) is not reachable: $e');
       // Otherwise every unreachable node keeps a loopback listener open.
-      if (generation == _generation) {
+      if (generation == _generation && !keepExistingOnFailure) {
         await _dropForwarder(ip, dionSyncTailnetPort);
       }
     } finally {

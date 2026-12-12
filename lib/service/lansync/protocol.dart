@@ -9,6 +9,23 @@ const String dionSyncMdnsService = '_dionsync._tcp';
 
 const String protocolVersionHeader = 'Dion-Protocol-Version';
 
+/// Carries the sender's current display name (base64url-encoded UTF-8) on mTLS
+/// requests and responses so paired devices stay in sync after a rename.
+const String deviceNameHeader = 'Dion-Device-Name';
+
+String encodeDeviceNameHeader(String name) =>
+    base64Url.encode(utf8.encode(name));
+
+String? decodeDeviceNameHeader(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  try {
+    final decoded = utf8.decode(base64Url.decode(raw)).trim();
+    return decoded.isEmpty ? null : decoded;
+  } on FormatException {
+    return null;
+  }
+}
+
 /// Every dion node listens for sync on this tailnet port; there is no mDNS on
 /// a tailnet to advertise a random one.
 const int dionSyncTailnetPort = 47630;

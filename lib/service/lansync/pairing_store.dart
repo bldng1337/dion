@@ -34,6 +34,7 @@ class PairedDevice {
   final String certPem;
   final String fingerprint;
   final DateTime? lastSyncedAt;
+  final bool trustExtensions;
 
   const PairedDevice({
     required this.deviceId,
@@ -41,14 +42,20 @@ class PairedDevice {
     required this.certPem,
     required this.fingerprint,
     this.lastSyncedAt,
+    this.trustExtensions = false,
   });
 
-  PairedDevice copyWith({String? name, DateTime? lastSyncedAt}) => PairedDevice(
+  PairedDevice copyWith({
+    String? name,
+    DateTime? lastSyncedAt,
+    bool? trustExtensions,
+  }) => PairedDevice(
     deviceId: deviceId,
     name: name ?? this.name,
     certPem: certPem,
     fingerprint: fingerprint,
     lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+    trustExtensions: trustExtensions ?? this.trustExtensions,
   );
 
   Map<String, dynamic> toJson() => {
@@ -57,6 +64,7 @@ class PairedDevice {
     'certPem': certPem,
     'fingerprint': fingerprint,
     if (lastSyncedAt != null) 'lastSyncedAt': lastSyncedAt!.toIso8601String(),
+    if (trustExtensions) 'trustExtensions': true,
   };
 
   factory PairedDevice.fromJson(Map<String, dynamic> json) => PairedDevice(
@@ -67,6 +75,7 @@ class PairedDevice {
     lastSyncedAt: json['lastSyncedAt'] == null
         ? null
         : DateTime.parse(json['lastSyncedAt'] as String),
+    trustExtensions: json['trustExtensions'] as bool? ?? false,
   );
 }
 
@@ -87,6 +96,13 @@ class PairingStore extends ChangeNotifier {
   PairedDevice? byId(String deviceId) {
     for (final d in _devices) {
       if (d.deviceId == deviceId) return d;
+    }
+    return null;
+  }
+
+  PairedDevice? byFingerprint(String fingerprint) {
+    for (final d in _devices) {
+      if (d.fingerprint == fingerprint) return d;
     }
     return null;
   }
@@ -136,6 +152,32 @@ class PairingStore extends ChangeNotifier {
       if (d.deviceId == deviceId) {
         changed = true;
         return d.copyWith(lastSyncedAt: DateTime.now());
+      }
+      return d;
+    }).toList();
+    if (changed) await _persist();
+  }
+
+  Future<void> updateName(String deviceId, String name) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+    var changed = false;
+    _devices = _devices.map((d) {
+      if (d.deviceId == deviceId && d.name != trimmed) {
+        changed = true;
+        return d.copyWith(name: trimmed);
+      }
+      return d;
+    }).toList();
+    if (changed) await _persist();
+  }
+
+  Future<void> setTrustExtensions(String deviceId, bool trust) async {
+    var changed = false;
+    _devices = _devices.map((d) {
+      if (d.deviceId == deviceId && d.trustExtensions != trust) {
+        changed = true;
+        return d.copyWith(trustExtensions: trust);
       }
       return d;
     }).toList();

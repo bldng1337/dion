@@ -65,7 +65,9 @@ class SyncSettings extends StatelessWidget {
                 children: [
                   SettingTextbox(
                     title: 'Device Name',
-                    description: 'Shown to other devices when pairing',
+                    description:
+                        'Shown to other devices on your network and in '
+                        'activity stats',
                     setting: settings.sync.lan.deviceName,
                   ),
                   SettingToggle(

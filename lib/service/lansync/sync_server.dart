@@ -76,9 +76,12 @@ typedef PairingPrompt = Future<bool> Function(
 /// - `POST /getSyncData`, `/getSyncPointData`, `/pull`, `/push`,
 ///   `/querySyncData`        mTLS-protected: the caller must present a paired
 ///   client certificate; requests are delegated to metis's [SyncHttpHandler].
-/// - `POST /extensions/list`, `/extensions/install`
+/// - `POST /extensions/list`, `/extensions/install`, `/extensions/install-batch`
 ///   mTLS-protected: exchange installed extensions so both devices can adopt
 ///   what the other has.
+/// - `POST /unpair`
+///   mTLS-protected: notifies this device that the authenticated peer has
+///   unpaired it, so both sides drop the pairing cleanly.
 class LanSyncServer {
   final DeviceIdentity _identity;
   final PairingStore _pairingStore;
@@ -89,6 +92,10 @@ class LanSyncServer {
   /// can rebuild the [SecurityContext] (see [restart]). Not invoked for
   /// non-structural changes such as [PairingStore.markSynced].
   Future<void> Function()? onPairingChanged;
+
+  /// Invoked when a paired peer asks to unpair via `POST /unpair`. When null,
+  /// the server removes the device from [_pairingStore] directly.
+  Future<void> Function(String deviceId)? onRemoteUnpaired;
 
   /// Invoked when [restart] had to bind a different port than before, so the
   /// advertisement can follow.
@@ -104,7 +111,16 @@ class LanSyncServer {
   Future<void> Function(ExtensionSyncInfo info, String peerFingerprint)?
   extensionInstaller;
 
+  /// Handles a batch of extensions offered by the paired peer with
+  /// [peerFingerprint] through `POST /extensions/install-batch` (and single
+  /// `POST /extensions/install` requests when wired). Runs asynchronously
+  /// outside the HTTP request queue so user confirmation prompts never block
+  /// other sync traffic.
+  Future<void> Function(List<ExtensionSyncInfo> infos, String peerFingerprint)?
+  extensionBatchInstaller;
+
   HttpServer? _server;
+  dynamic _boundAddress;
   final Map<String, _PairSession> _sessions = {};
   static const _kSessionTtl = Duration(minutes: 2);
   Timer? _sessionSweeper;
@@ -138,15 +154,17 @@ class LanSyncServer {
 
   Future<int> _start({dynamic address, int port = 0}) async {
     if (_server != null) return _server!.port;
+    final bindAddress = address ?? InternetAddress.anyIPv4;
     final context = _identity.buildContext(
       trustedCertPems: _pairingStore.trustedCertPems,
     );
     _server = await HttpServer.bindSecure(
-      address ?? InternetAddress.anyIPv4,
+      bindAddress,
       port,
       context,
       requestClientCertificate: true,
     );
+    _boundAddress = bindAddress;
     _sessionSweeper ??= Timer.periodic(
       const Duration(seconds: 30),
       (_) => _sweepSessions(),
@@ -162,15 +180,16 @@ class LanSyncServer {
   /// The port is preserved so mDNS advertisement stays valid.
   Future<void> restart() => _lifecycle.run(() async {
     final boundPort = _server?.port;
+    final boundAddress = _boundAddress;
     await _stop();
     try {
-      await _start(port: boundPort ?? 0);
+      await _start(address: boundAddress, port: boundPort ?? 0);
     } on SocketException catch (e) {
       if (boundPort == null) rethrow;
       // Something took the port in between; any port beats staying down
       // while the service still reports running.
       logger.w('LAN sync server: port $boundPort is taken', error: e);
-      onPortChanged?.call(await _start());
+      onPortChanged?.call(await _start(address: boundAddress));
     }
   });
 
@@ -276,6 +295,11 @@ class LanSyncServer {
         }, version: dionSyncProtocolVersion);
         return;
       }
+      _maybeUpdatePeerName(req);
+      if (path == '/unpair' && req.method == 'POST') {
+        await _handleUnpair(req);
+        return;
+      }
       if (path == '/extensions/list' && req.method == 'POST') {
         await _handleExtensionList(req);
         return;
@@ -284,6 +308,14 @@ class LanSyncServer {
         await _handleExtensionInstall(req);
         return;
       }
+      if (path == '/extensions/install-batch' && req.method == 'POST') {
+        await _handleExtensionInstallBatch(req);
+        return;
+      }
+      req.response.headers.set(
+        deviceNameHeader,
+        encodeDeviceNameHeader(_identity.name),
+      );
       final metisServer = SyncHttpHandler(repo: _syncRepo);
       await metisServer.handle(req, path);
       return;
@@ -302,10 +334,45 @@ class LanSyncServer {
     '/querySyncData',
   };
 
-  static const _extensionRoutes = {'/extensions/list', '/extensions/install'};
+  static const _extensionRoutes = {
+    '/extensions/list',
+    '/extensions/install',
+    '/extensions/install-batch',
+  };
+
+  static const _pairingMtlsRoutes = {'/unpair'};
 
   bool _isMtlsRoute(String path) =>
-      _syncRoutes.contains(path) || _extensionRoutes.contains(path);
+      _syncRoutes.contains(path) ||
+      _extensionRoutes.contains(path) ||
+      _pairingMtlsRoutes.contains(path);
+
+  void _maybeUpdatePeerName(HttpRequest req) {
+    final name = decodeDeviceNameHeader(req.headers.value(deviceNameHeader));
+    if (name == null) return;
+    final fp = _peerFingerprint(req);
+    if (fp == null) return;
+    final paired = _pairingStore.byFingerprint(fp);
+    if (paired == null || paired.name == name) return;
+    unawaited(_pairingStore.updateName(paired.deviceId, name));
+  }
+
+  Future<void> _handleUnpair(HttpRequest req) async {
+    final fp = _peerFingerprint(req);
+    final paired = fp == null ? null : _pairingStore.byFingerprint(fp);
+    // Flush the response before restarting the server (which closes active
+    // sockets) so the peer receives confirmation cleanly.
+    await _respond(req, HttpStatus.ok, {
+      'status': 'ok',
+    }, version: dionSyncProtocolVersion);
+    if (paired == null) return;
+    if (onRemoteUnpaired != null) {
+      await onRemoteUnpaired!(paired.deviceId);
+    } else {
+      await _pairingStore.remove(paired.deviceId);
+    }
+    await onPairingChanged?.call();
+  }
 
   Future<void> _handleExtensionList(HttpRequest req) async {
     final lister = extensionLister;
@@ -328,14 +395,16 @@ class LanSyncServer {
       ..statusCode = HttpStatus.ok
       ..headers.contentType = ContentType.json
       ..headers.set(protocolVersionHeader, '$dionSyncProtocolVersion')
+      ..headers.set(deviceNameHeader, encodeDeviceNameHeader(_identity.name))
       ..write(jsonEncode(list.map((e) => e.toJson()).toList()));
     await req.response.close();
   }
 
   Future<void> _handleExtensionInstall(HttpRequest req) async {
+    final batchInstaller = extensionBatchInstaller;
     final installer = extensionInstaller;
     final body = await _readJson(req);
-    if (installer == null || body == null) {
+    if ((batchInstaller == null && installer == null) || body == null) {
       await _respond(req, HttpStatus.notImplemented, {
         'error': 'extension sync not available',
       }, version: dionSyncProtocolVersion);
@@ -348,8 +417,24 @@ class LanSyncServer {
       }, version: dionSyncProtocolVersion);
       return;
     }
+    final peerFp = _peerFingerprint(req)!;
+    if (batchInstaller != null) {
+      await _respond(req, HttpStatus.ok, {
+        'status': 'ok',
+      }, version: dionSyncProtocolVersion);
+      unawaited(
+        batchInstaller([info], peerFp).catchError((Object e, StackTrace st) {
+          logger.w(
+            'LAN sync: failed to handle shared extension ${info.id}',
+            error: e,
+            stackTrace: st,
+          );
+        }),
+      );
+      return;
+    }
     try {
-      await installer(info, _peerFingerprint(req)!);
+      await installer!(info, peerFp);
     } catch (e) {
       logger.w(
         'LAN sync: failed to install extension ${info.id} from ${info.url}',
@@ -363,6 +448,61 @@ class LanSyncServer {
     await _respond(req, HttpStatus.ok, {
       'status': 'ok',
     }, version: dionSyncProtocolVersion);
+  }
+
+  Future<void> _handleExtensionInstallBatch(HttpRequest req) async {
+    final batchInstaller = extensionBatchInstaller;
+    final installer = extensionInstaller;
+    final body = await _readJson(req);
+    if ((batchInstaller == null && installer == null) || body == null) {
+      await _respond(req, HttpStatus.notImplemented, {
+        'error': 'extension sync not available',
+      }, version: dionSyncProtocolVersion);
+      return;
+    }
+    final raw = body['extensions'];
+    if (raw is! List) {
+      await _respond(req, HttpStatus.badRequest, {
+        'error': 'invalid extensions list',
+      }, version: dionSyncProtocolVersion);
+      return;
+    }
+    final valid = <ExtensionSyncInfo>[];
+    for (final item in raw) {
+      if (item is! Map<String, dynamic>) continue;
+      final info = ExtensionSyncInfo.fromJson(item);
+      if (info.hasRemoteLocation) valid.add(info);
+    }
+    final peerFp = _peerFingerprint(req)!;
+    await _respond(req, HttpStatus.ok, {
+      'status': 'ok',
+    }, version: dionSyncProtocolVersion);
+    if (valid.isEmpty) return;
+    if (batchInstaller != null) {
+      unawaited(
+        batchInstaller(valid, peerFp).catchError((Object e, StackTrace st) {
+          logger.w(
+            'LAN sync: failed to handle shared extensions batch',
+            error: e,
+            stackTrace: st,
+          );
+        }),
+      );
+    } else {
+      unawaited(() async {
+        for (final info in valid) {
+          try {
+            await installer!(info, peerFp);
+          } catch (e, st) {
+            logger.w(
+              'LAN sync: failed to install extension ${info.id}',
+              error: e,
+              stackTrace: st,
+            );
+          }
+        }
+      }());
+    }
   }
 
   /// Authorize an mTLS request: the peer must present a certificate whose
@@ -418,13 +558,9 @@ class LanSyncServer {
       }, version: dionSyncProtocolVersion);
       return;
     }
-    // Reject if already paired.
-    if (_pairingStore.containsFingerprint(peerFp)) {
-      await _respond(req, HttpStatus.conflict, {
-        'error': 'already paired',
-      }, version: dionSyncProtocolVersion);
-      return;
-    }
+    // Re-pairing an already-known cert is allowed through the normal SAS
+    // confirmation flow: if the other device unpaired while this one was
+    // offline, refusing with 409 would leave it unable to pair again.
 
     if (_promptOpen || DateTime.now().isBefore(_promptBlockedUntil)) {
       await _respond(req, HttpStatus.tooManyRequests, {
@@ -649,7 +785,8 @@ class LanSyncServer {
   }) {
     req.response
       ..statusCode = status
-      ..headers.contentType = ContentType.json;
+      ..headers.contentType = ContentType.json
+      ..headers.set(deviceNameHeader, encodeDeviceNameHeader(_identity.name));
     if (version != null) {
       req.response.headers.set(protocolVersionHeader, '$version');
     }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:awesome_extensions/awesome_extensions.dart';
 import 'package:dionysos/main.dart';
 import 'package:dionysos/service/lansync/lansync_service.dart';
+import 'package:dionysos/service/lansync/protocol.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/dialog.dart';
@@ -112,47 +113,272 @@ class PairingConfirmDialog extends StatelessWidget {
   }
 }
 
-class SharedExtensionInstallDialog extends StatelessWidget {
+class SharedExtensionsInstallDialog extends StatefulWidget {
   final String peerName;
-  final String extensionName;
-  final String url;
+  final List<ExtensionSyncInfo> extensions;
 
-  const SharedExtensionInstallDialog({
+  const SharedExtensionsInstallDialog({
     super.key,
     required this.peerName,
-    required this.extensionName,
-    required this.url,
+    required this.extensions,
   });
 
   @override
+  State<SharedExtensionsInstallDialog> createState() =>
+      _SharedExtensionsInstallDialogState();
+}
+
+class _SharedExtensionsInstallDialogState
+    extends State<SharedExtensionsInstallDialog> {
+  late final Set<String> _selectedIds = {
+    for (final ext in widget.extensions) ext.id,
+  };
+  bool _trustPeer = false;
+
+  bool get _isSingle => widget.extensions.length == 1;
+  bool get _allSelected => _selectedIds.length == widget.extensions.length;
+
+  void _toggleAll() {
+    setState(() {
+      if (_allSelected) {
+        _selectedIds.clear();
+      } else {
+        _selectedIds
+          ..clear()
+          ..addAll(widget.extensions.map((e) => e.id));
+      }
+    });
+  }
+
+  void _toggleOne(String id) {
+    setState(() {
+      if (!_selectedIds.remove(id)) {
+        _selectedIds.add(id);
+      }
+    });
+  }
+
+  void _confirm() {
+    Navigator.of(context).pop(
+      ExtensionInstallDecision(
+        accepted: [
+          for (final ext in widget.extensions)
+            if (_selectedIds.contains(ext.id)) ext,
+        ],
+        trustPeer: _trustPeer,
+      ),
+    );
+  }
+
+  Widget _buildExtensionRow(BuildContext context, ExtensionSyncInfo ext) {
+    final label = _peerText(ext.name.isEmpty ? ext.id : ext.name);
+    final version = ext.version.trim().isEmpty ? null : _peerText(ext.version);
+    final selected = _selectedIds.contains(ext.id);
+    return InkWell(
+      onTap: _isSingle ? null : () => _toggleOne(ext.id),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: DionSpacing.sm,
+          vertical: DionSpacing.sm,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (!_isSingle) ...[
+              Checkbox(
+                value: selected,
+                onChanged: (_) => _toggleOne(ext.id),
+                visualDensity: VisualDensity.compact,
+              ),
+              const SizedBox(width: DionSpacing.xs),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          label,
+                          style: context.titleSmall,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (version != null) ...[
+                        const SizedBox(width: DionSpacing.xs),
+                        Text(
+                          'v$version',
+                          style: context.bodySmall?.copyWith(
+                            color: context.textTertiary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    ext.url,
+                    style: context.bodySmall?.copyWith(
+                      color: context.textSecondary,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final safePeer = _peerText(widget.peerName);
+    final selectedCount = _selectedIds.length;
+    final installLabel = _isSingle
+        ? 'Install'
+        : _allSelected
+        ? 'Install All (${widget.extensions.length})'
+        : 'Install ($selectedCount)';
+
     return DionAlertDialog(
       title: Row(
         children: [
           Icon(Icons.extension, color: context.theme.colorScheme.primary),
           const SizedBox(width: DionSpacing.sm),
-          Text('Install Extension', style: context.titleLarge),
+          Expanded(
+            child: Text(
+              _isSingle
+                  ? 'Install Extension'
+                  : 'Install ${widget.extensions.length} Extensions',
+              style: context.titleLarge,
+            ),
+          ),
         ],
       ),
       content: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
+        constraints: const BoxConstraints(maxWidth: 440, maxHeight: 460),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              '"${_peerText(peerName)}" shared the extension '
-              '"${_peerText(extensionName)}". Extensions '
-              'run code on this device, so only install it if you trust its '
-              'source.',
+              _isSingle
+                  ? '"$safePeer" shared an extension. Extensions run code on '
+                        'this device, so only install it if you trust its '
+                        'source.'
+                  : '"$safePeer" shared ${widget.extensions.length} '
+                        'extensions. Extensions run code on this device, so '
+                        'only install ones you trust.',
               style: context.bodyMedium,
             ),
-            const SizedBox(height: DionSpacing.lg),
-            Text('Source:', style: context.bodySmall),
-            const SizedBox(height: DionSpacing.xs),
-            SelectableText(
-              url,
-              style: context.bodySmall?.copyWith(color: context.textSecondary),
+            const SizedBox(height: DionSpacing.md),
+            if (!_isSingle)
+              InkWell(
+                onTap: _toggleAll,
+                borderRadius: DionRadius.small,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: DionSpacing.xs,
+                    horizontal: DionSpacing.xs,
+                  ),
+                  child: Row(
+                    children: [
+                      Checkbox(
+                        value: _allSelected
+                            ? true
+                            : _selectedIds.isEmpty
+                            ? false
+                            : null,
+                        tristate: true,
+                        onChanged: (_) => _toggleAll(),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      const SizedBox(width: DionSpacing.xs),
+                      Text(
+                        _allSelected ? 'Deselect all' : 'Select all',
+                        style: context.labelLarge,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            Flexible(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: context.surfaceMuted.withValues(alpha: 0.4),
+                  borderRadius: DionRadius.small,
+                  border: Border.all(
+                    color: context.borderColor.withValues(alpha: 0.5),
+                    width: 0.5,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (
+                        var index = 0;
+                        index < widget.extensions.length;
+                        index++
+                      ) ...[
+                        if (index > 0)
+                          Divider(
+                            height: 1,
+                            thickness: 0.5,
+                            color: context.dionDivider,
+                          ),
+                        _buildExtensionRow(context, widget.extensions[index]),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: DionSpacing.md),
+            InkWell(
+              onTap: () => setState(() => _trustPeer = !_trustPeer),
+              borderRadius: DionRadius.small,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: DionSpacing.xs),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Checkbox(
+                      value: _trustPeer,
+                      onChanged: (v) => setState(() => _trustPeer = v ?? false),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    const SizedBox(width: DionSpacing.xs),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Always trust "$safePeer"',
+                            style: context.bodyMedium,
+                          ),
+                          Text(
+                            'Install future shared extensions from this device '
+                            'without asking',
+                            style: context.bodySmall?.copyWith(
+                              color: context.textTertiary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ],
         ),
@@ -160,12 +386,13 @@ class SharedExtensionInstallDialog extends StatelessWidget {
       actions: [
         DionTextbutton(
           type: ButtonType.ghost,
-          onPressed: () => Navigator.of(context).pop(false),
-          child: const Text('Skip'),
+          onPressed: () =>
+              Navigator.of(context).pop(ExtensionInstallDecision.skipAll),
+          child: Text(_isSingle ? 'Skip' : 'Skip All'),
         ),
         DionTextbutton(
-          onPressed: () => Navigator.of(context).pop(true),
-          child: const Text('Install'),
+          onPressed: selectedCount == 0 ? null : _confirm,
+          child: Text(installLabel),
         ),
       ],
     );
@@ -173,24 +400,22 @@ class SharedExtensionInstallDialog extends StatelessWidget {
 }
 
 void registerPairingDialog() {
-  LanSyncService.confirmSharedExtensionInstall =
+  LanSyncService.confirmSharedExtensionsInstall =
       ({
         required String peerName,
-        required String extensionName,
-        required String url,
+        required List<ExtensionSyncInfo> extensions,
       }) async {
         final context = navigatorKey.currentContext;
-        if (context == null) return false;
-        final result = await showDialog<bool>(
+        if (context == null) return ExtensionInstallDecision.skipAll;
+        final result = await showDialog<ExtensionInstallDecision>(
           context: context,
           barrierDismissible: false,
-          builder: (context) => SharedExtensionInstallDialog(
+          builder: (context) => SharedExtensionsInstallDialog(
             peerName: peerName,
-            extensionName: extensionName,
-            url: url,
+            extensions: extensions,
           ),
         );
-        return result ?? false;
+        return result ?? ExtensionInstallDecision.skipAll;
       };
   LanSyncService.showPairingConfirm =
       ({
