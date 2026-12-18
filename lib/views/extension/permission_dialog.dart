@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:awesome_extensions/awesome_extensions.dart';
 import 'package:dionysos/main.dart';
 import 'package:dionysos/service/extension.dart'
@@ -208,46 +210,73 @@ class PermissionRequestDialog extends StatelessWidget {
 
 const _maxShownDomains = 10;
 
-final Map<(String, Permission), Future<bool>> _pendingRequests = {};
+final Map<(String, Permission), _PromptRoute> _pendingRequests = {};
 
-/// Shows a permission request dialog and returns whether the user granted permission.
-/// Uses the global navigatorKey to show the dialog.
-///
-/// An extension repeating a request that is still on screen gets the answer
-/// to that one instead of stacking another non-dismissible dialog.
 Future<bool> requestPermissionFromUser({
   required ExtensionData extensionData,
   required Permission permission,
   String? message,
 }) {
   final key = (extensionData.id, permission);
-  return _pendingRequests[key] ??= _requestPermissionFromUser(
-    extensionData: extensionData,
-    permission: permission,
-    message: message,
-  ).whenComplete(() => _pendingRequests.remove(key));
-}
-
-Future<bool> _requestPermissionFromUser({
-  required ExtensionData extensionData,
-  required Permission permission,
-  String? message,
-}) async {
+  final existing = _pendingRequests[key];
+  if (existing != null) {
+    return existing.answer.future;
+  }
   final context = navigatorKey.currentContext;
   if (context == null) {
-    return false;
+    return Future.value(false);
   }
 
-  final result = await showDialog<bool>(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final route = _PromptRoute(
+    key: key,
     context: context,
-    barrierDismissible: false,
+    themes: InheritedTheme.capture(from: context, to: navigator.context),
     builder: (context) => PermissionRequestDialog(
       extensionData: extensionData,
       permission: permission,
       message: message,
     ),
   );
-  return result ?? false;
+  _pendingRequests[key] = route;
+  navigator.push<bool>(route);
+  return route.answer.future;
+}
+
+class _PromptRoute extends DialogRoute<bool> {
+  _PromptRoute({
+    required this.key,
+    required super.context,
+    required super.themes,
+    required super.builder,
+  }) : super(barrierDismissible: false);
+
+  final (String, Permission) key;
+  final Completer<bool> answer = Completer<bool>();
+
+  void _removePending() {
+    if (identical(_pendingRequests[key], this)) {
+      _pendingRequests.remove(key);
+    }
+  }
+
+  @override
+  void didComplete(bool? result) {
+    _removePending();
+    if (!answer.isCompleted) {
+      answer.complete(result ?? false);
+    }
+    super.didComplete(result);
+  }
+
+  @override
+  void dispose() {
+    _removePending();
+    if (!answer.isCompleted) {
+      answer.complete(false);
+    }
+    super.dispose();
+  }
 }
 
 class ExtensionInstallConsentDialog extends StatelessWidget {

@@ -87,7 +87,7 @@ dependencies:
     git:
       url: https://github.com/bldng1337/dion-runtime.git
       path: dart/rdion_runtime/
-      ref: 610998c546bcecea4fa94a3b8b8e8891d82c0b09
+      ref: 7ead95027c574176e1200068984aed572efff013
   tailscale:
     git:
       url: https://github.com/bldng1337/tailscale_dart.git
