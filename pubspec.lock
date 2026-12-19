@@ -1523,8 +1523,8 @@ packages:
     dependency: "direct main"
     description:
       path: "dart/rdion_runtime"
-      ref: b7cbbfcb5d52de316094144f2af9bf4ec8dd80db
-      resolved-ref: b7cbbfcb5d52de316094144f2af9bf4ec8dd80db
+      ref: e1fec31a314a8e68e99ebd6bd65aaaf03ed34dc3
+      resolved-ref: e1fec31a314a8e68e99ebd6bd65aaaf03ed34dc3
       url: "https://github.com/bldng1337/dion-runtime.git"
     source: git
     version: "0.1.0"

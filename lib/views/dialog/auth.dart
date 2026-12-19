@@ -32,6 +32,7 @@ import 'package:flutter/material.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:pointycastle/digests/sha256.dart' show SHA256Digest;
 import 'package:rdion_runtime/rdion_runtime.dart' as rust;
 import 'package:rhttp/rhttp.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -251,10 +252,12 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
 
       // Binds the callback to this attempt: a dion:// link anyone can open
       // must not be able to sign the account in to someone else's grant.
-      final random = Random.secure();
-      final state = base64Url
-          .encode(List<int>.generate(32, (_) => random.nextInt(256)))
-          .replaceAll('=', '');
+      final state = _randomToken();
+      final codeVerifier = _randomToken();
+      final codeChallenge = _base64UrlNoPad(
+        SHA256Digest().process(utf8.encode(codeVerifier)),
+      );
+      final usesCode = authData.tokenUrl != null;
 
       // A retry must not leave the previous attempt's listener around, or
       // one callback would complete (and pop) the dialog twice.
@@ -268,7 +271,13 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
           return;
         }
         try {
-          await _handleCallback(authData, uri, callbackUrl, state);
+          await _handleCallback(
+            authData,
+            uri,
+            callbackUrl,
+            state,
+            codeVerifier,
+          );
         } catch (e) {
           safeSetState(() {
             _error = 'OAuth error: $e';
@@ -286,8 +295,13 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
           ...authUri.queryParameters,
           'redirect_uri': callbackUrl.toString(),
           'client_id': authData.clientId,
-          'response_type': authData.tokenUrl != null ? 'code' : 'token',
+          'response_type': usesCode ? 'code' : 'token',
           'state': state,
+          if (authData.scope case final scope?) 'scope': scope,
+          if (usesCode) ...{
+            'code_challenge': codeChallenge,
+            'code_challenge_method': 'S256',
+          },
         },
       );
       final success = await openExternalUrl(
@@ -314,6 +328,7 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
     Uri uri,
     Uri callbackUrl,
     String state,
+    String codeVerifier,
   ) async {
     final fragment = uri.fragment.isNotEmpty
         ? Uri.splitQueryString(uri.fragment)
@@ -345,15 +360,16 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
       }
       final response = await locate<NetworkService>().client.post(
         authData.tokenUrl!,
-        body: HttpBody.json({
+        body: HttpBody.form({
           'grant_type': 'authorization_code',
           'client_id': authData.clientId,
-          'client_secret': authData.clientSecret,
+          if (authData.clientSecret != null)
+            'client_secret': authData.clientSecret!,
           'redirect_uri': callbackUrl.toString(),
           'code': code,
+          'code_verifier': codeVerifier,
         }),
         headers: const HttpHeaders.map({
-          HttpHeaderName.contentType: 'application/json',
           HttpHeaderName.accept: 'application/json',
         }),
       );
@@ -372,6 +388,14 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
       param('expires_in'),
       'Failed to extract access token from callback',
     );
+  }
+
+  static String _base64UrlNoPad(List<int> bytes) =>
+      base64Url.encode(bytes).replaceAll('=', '');
+
+  static String _randomToken() {
+    final random = Random.secure();
+    return _base64UrlNoPad(List<int>.generate(32, (_) => random.nextInt(256)));
   }
 
   void _complete(
