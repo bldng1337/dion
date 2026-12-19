@@ -181,6 +181,9 @@ class Extension extends ChangeNotifier {
 
   final CustomUIChangeBus settingChanges = CustomUIChangeBus();
 
+  final Map<String, void Function(String status, double? progress)>
+  jobProgress = {};
+
   Extension(
     this.data,
     this._proxy,
@@ -341,6 +344,15 @@ class Extension extends ChangeNotifier {
         GoRouter.of(navContext).push('/detail', extra: [entry]);
       case final rust.Action_ShowToast toast:
         showToast(toast.message, toast.kind);
+      case final rust.Action_JobProgress job:
+        final report = jobProgress[job.job];
+        if (report == null) {
+          logger.d(
+            'Extension $id reported progress for ${job.job}, which runs outside a job',
+          );
+          return;
+        }
+        report(job.status, job.progress?.clamp(0, 1).toDouble());
     }
   }
 

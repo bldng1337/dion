@@ -32,6 +32,7 @@ import 'package:flutter/material.dart'
 import 'package:flutter/widgets.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:pointycastle/digests/sha256.dart' show SHA256Digest;
 import 'package:rdion_runtime/rdion_runtime.dart' as rust;
 import 'package:rhttp/rhttp.dart';
@@ -287,13 +288,11 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
       });
       _callbackSub = sub..disposedBy(scope);
 
-      // Launch OAuth URL with callback URL. Without a token endpoint the
-      // provider must return the token directly (implicit grant).
       final authUri = Uri.parse(authData.authorizationUrl);
       final authUriWithCallback = authUri.replace(
         queryParameters: {
           ...authUri.queryParameters,
-          'redirect_uri': callbackUrl.toString(),
+          if (usesCode) 'redirect_uri': callbackUrl.toString(),
           'client_id': authData.clientId,
           'response_type': usesCode ? 'code' : 'token',
           'state': state,
@@ -335,7 +334,9 @@ class _OAuthAuthDialogState extends State<OAuthAuthDialog>
         : const <String, String>{};
     String? param(String name) => uri.queryParameters[name] ?? fragment[name];
 
-    if (param('state') != state) {
+    final returned = param('state');
+    final implicit = authData.tokenUrl == null;
+    if (returned != state && !(implicit && returned == null)) {
       logger.w('Ignoring an OAuth callback that does not match the request');
       return;
     }
@@ -580,10 +581,15 @@ class _CookieAuthDialogState extends State<CookieAuthDialog> {
       'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) '
       'Chrome/138.0.0.0 Mobile Safari/537.36';
 
+  static const _signInChecks = 6;
+  static const _signInRetryDelay = Duration(seconds: 1);
+
   late final rust.AuthData_Cookie _authData;
   WebViewEnvironment? _webViewEnvironment;
   bool _environmentReady = false;
   bool _processing = false;
+  bool _done = false;
+  int _checkGeneration = 0;
   int _progress = 0;
   String? _error;
 
@@ -598,14 +604,29 @@ class _CookieAuthDialogState extends State<CookieAuthDialog> {
   }
 
   Future<void> _initEnvironment() async {
-    // A WebViewEnvironment is required on Windows (WebView2). On Android/iOS
-    // it is unsupported, so we fall back to the platform default there.
-    try {
-      _webViewEnvironment = await WebViewEnvironment.create();
-    } catch (_) {
-      _webViewEnvironment = null;
+    // Only Windows (WebView2) needs an environment. Its default data folder
+    // sits next to the executable, which is read-only under Program Files and
+    // fails the webview, so it gets one in the app's support directory.
+    if (Platform.isWindows) {
+      try {
+        final support = await getApplicationSupportDirectory();
+        _webViewEnvironment = await WebViewEnvironment.create(
+          settings: WebViewEnvironmentSettings(
+            userDataFolder:
+                '${support.absolute.path}${Platform.pathSeparator}'
+                'webview',
+          ),
+        );
+      } catch (e, stack) {
+        logger.e(
+          'Failed to create the webview environment',
+          error: e,
+          stackTrace: stack,
+        );
+        safeSetState(() => _error = 'The browser could not be started: $e');
+      }
     }
-    if (mounted) setState(() => _environmentReady = true);
+    safeSetState(() => _environmentReady = true);
   }
 
   @override
@@ -623,61 +644,58 @@ class _CookieAuthDialogState extends State<CookieAuthDialog> {
     return current.host == target.host && current.path == target.path;
   }
 
-  Future<void> _onLoadStop(
-    InAppWebViewController controller,
-    WebUri? url,
-  ) async {
-    if (_processing || url == null || !_isLogonPage(url)) return;
+  Future<void> _checkSignedIn(WebUri? url) async {
+    if (_done || url == null || !_isLogonPage(url)) return;
+    final generation = ++_checkGeneration;
     safeSetState(() {
       _processing = true;
       _error = null;
     });
-
-    try {
-      final cookieManager = CookieManager.instance(
-        webViewEnvironment: _webViewEnvironment,
-      );
-      final Map<String, List<String>> cookies = {};
-      for (final page in [_authData.loginpage, _authData.logonpage]) {
-        if (page.isEmpty) continue;
-        final pageCookies = await cookieManager.getCookies(url: WebUri(page));
-        for (final cookie in pageCookies) {
-          final name = cookie.name;
-          final value = cookie.value;
-          final valueStr = value == null ? '' : value.toString();
-          final list = cookies.putIfAbsent(name, () => <String>[]);
-          if (!list.contains(valueStr)) list.add(valueStr);
+    String? error;
+    for (var attempt = 0; attempt < _signInChecks; attempt++) {
+      if (attempt > 0) await Future<void>.delayed(_signInRetryDelay);
+      if (!mounted || _done || generation != _checkGeneration) return;
+      try {
+        final creds = await _collectCookies();
+        if (creds == null) {
+          error = 'No cookies were set after signing in.';
+          continue;
         }
-      }
-
-      if (!mounted) return;
-      if (cookies.isEmpty) {
-        setState(() {
-          _error = 'No cookies were set after signing in.';
-          _processing = false;
-        });
+        if (await widget.account.validate(creds) == null) {
+          error = 'Not signed in yet.';
+          continue;
+        }
+        if (!mounted || _done) return;
+        _done = true;
+        Navigator.of(context).pop(creds);
         return;
+      } catch (e) {
+        error = 'Failed to retrieve cookies: $e';
       }
-
-      // The page also loads for visitors who are not signed in, and sites set
-      // consent or CSRF cookies before login; only a jar that signs in counts.
-      final creds = rust.AuthCreds.cookies(cookies: cookies);
-      if (await widget.account.validate(creds) == null) {
-        safeSetState(() {
-          _error = 'Not signed in yet.';
-          _processing = false;
-        });
-        return;
-      }
-      if (!mounted) return;
-      Navigator.of(context).pop(creds);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = 'Failed to retrieve cookies: $e';
-        _processing = false;
-      });
     }
+    if (generation != _checkGeneration) return;
+    safeSetState(() {
+      _error = error;
+      _processing = false;
+    });
+  }
+
+  Future<rust.AuthCreds?> _collectCookies() async {
+    final cookieManager = CookieManager.instance(
+      webViewEnvironment: _webViewEnvironment,
+    );
+    final Map<String, List<String>> cookies = {};
+    for (final page in [_authData.loginpage, _authData.logonpage]) {
+      if (page.isEmpty) continue;
+      final pageCookies = await cookieManager.getCookies(url: WebUri(page));
+      for (final cookie in pageCookies) {
+        final value = cookie.value;
+        final valueStr = value == null ? '' : value.toString();
+        final list = cookies.putIfAbsent(cookie.name, () => <String>[]);
+        if (!list.contains(valueStr)) list.add(valueStr);
+      }
+    }
+    return cookies.isEmpty ? null : rust.AuthCreds.cookies(cookies: cookies);
   }
 
   @override
@@ -749,7 +767,9 @@ class _CookieAuthDialogState extends State<CookieAuthDialog> {
                           ),
                           onProgressChanged: (controller, progress) =>
                               safeSetState(() => _progress = progress),
-                          onLoadStop: _onLoadStop,
+                          onLoadStop: (controller, url) => _checkSignedIn(url),
+                          onUpdateVisitedHistory: (controller, url, isReload) =>
+                              _checkSignedIn(url),
                           onReceivedError: (controller, request, error) {
                             if (request.isForMainFrame == true) {
                               safeSetState(() => _error = error.description);

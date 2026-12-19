@@ -519,7 +519,7 @@ Future<BackupFile> _writeBackup(String? label) async {
   return BackupFile.parse(file)!;
 }
 
-class AutoBackupJob extends PeriodicJob {
+class AutoBackupJob extends SettingsPeriodicJob {
   @override
   String get taskName => 'autoBackup';
 

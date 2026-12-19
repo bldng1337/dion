@@ -90,6 +90,10 @@ class MockTrackerExtension with ChangeNotifier implements Extension {
   final CustomUIChangeBus settingChanges = CustomUIChangeBus();
 
   @override
+  final Map<String, void Function(String status, double? progress)>
+  jobProgress = {};
+
+  @override
   List<Account> get accounts => const [];
 
   @override

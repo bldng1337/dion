@@ -192,7 +192,7 @@ class _ExtensionViewState extends State<ExtensionView>
                   ],
                   // Settings section
                   for (final e in extension!.settings[SettingKind.extension_]!)
-                    DionRuntimeSettingView(setting: e),
+                    if (e.metadata.visible) DionRuntimeSettingView(setting: e),
                 ],
               ),
             ),

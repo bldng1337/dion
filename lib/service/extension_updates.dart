@@ -13,7 +13,7 @@ const int _maxPagesPerRepo = 5;
 
 const int _maxSearchPagesPerRepo = 20;
 
-class ExtensionUpdateJob extends PeriodicJob {
+class ExtensionUpdateJob extends SettingsPeriodicJob {
   @override
   String get taskName => 'extensionUpdates';
 

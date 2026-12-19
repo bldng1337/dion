@@ -14,16 +14,28 @@ import 'package:dionysos/service/backup.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/directoryprovider.dart';
 import 'package:dionysos/service/extension.dart';
+import 'package:dionysos/service/extension_jobs.dart';
 import 'package:dionysos/service/extension_updates.dart';
 import 'package:dionysos/service/notification.dart';
 import 'package:dionysos/service/preference.dart';
+import 'package:dionysos/utils/background_policy.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/utils/string.dart';
+import 'package:flutter/foundation.dart';
 import 'package:workmanager/workmanager.dart';
 
 String lastRunKey(String taskName) => '$taskName.lastrun';
 String lastErrorKey(String taskName) => '$taskName.lasterror';
+String lastStatusKey(String taskName) => '$taskName.laststatus';
+
+class JobProgress {
+  final String status;
+
+  final double? progress;
+
+  const JobProgress(this.status, [this.progress]);
+}
 
 class PeriodicJobContext {
   static const _minInterval = Duration(milliseconds: 500);
@@ -33,15 +45,26 @@ class PeriodicJobContext {
 
   /// Whether the user started this run explicitly rather than a scheduler.
   final bool manual;
+  final void Function(JobProgress progress)? onProgress;
   DateTime _lastSent = DateTime.fromMillisecondsSinceEpoch(0);
+  String? _lastStatus;
 
-  PeriodicJobContext({required String taskName, this.manual = false})
-    : _notificationId = taskName.hashCode,
-      displayName = taskName.humanized;
+  PeriodicJobContext({
+    required String taskName,
+    String? displayName,
+    this.manual = false,
+    this.onProgress,
+  }) : _notificationId = taskName.hashCode,
+       displayName = displayName ?? taskName.humanized;
 
-  /// Reports the current activity; [progress] in 0..1, or null to show an
-  /// indeterminate bar.
+  String? get lastStatus => _lastStatus;
+
+  bool get _notifies => !manual || Platform.isAndroid;
+
   void update(String status, {double? progress}) {
+    _lastStatus = status;
+    onProgress?.call(JobProgress(status, progress));
+    if (!_notifies) return;
     final now = DateTime.now();
     if (now.difference(_lastSent) < _minInterval) return;
     _lastSent = now;
@@ -65,7 +88,7 @@ class PeriodicJobContext {
   }
 
   Future<void> close() async {
-    if (!has<NotificationService>()) return;
+    if (!_notifies || !has<NotificationService>()) return;
     try {
       await locate<NotificationService>().cancelNotification(_notificationId);
     } catch (e, stack) {
@@ -102,18 +125,32 @@ abstract class PeriodicJob {
 
   String get displayName => taskName.humanized;
 
-  Setting<bool, dynamic> get enabledSetting;
-  Setting<int, dynamic> get intervalSetting;
+  bool get enabled;
+  Duration get interval;
 
-  /// [intervalSetting] counts hours unless a job overrides this.
-  Duration get interval => Duration(hours: intervalSetting.value);
+  /// Notifies when [enabled] or [interval] may have changed.
+  Listenable get schedule;
 
   bool get requiresNetwork => true;
+
+  final ValueNotifier<JobProgress?> progress = ValueNotifier(null);
+
+  bool get running => progress.value != null;
 
   Future<void> run(PeriodicJobContext ctx);
 
   Future<bool> runAndRecord({bool manual = false}) async {
-    final ctx = PeriodicJobContext(taskName: taskName, manual: manual);
+    if (running) {
+      logger.i('PeriodicJob $taskName is already running');
+      return false;
+    }
+    progress.value = const JobProgress('Starting');
+    final ctx = PeriodicJobContext(
+      taskName: taskName,
+      displayName: displayName,
+      manual: manual,
+      onProgress: (p) => progress.value = p,
+    );
     try {
       await run(ctx);
       final preferences = locate<PreferenceService>();
@@ -122,6 +159,12 @@ abstract class PeriodicJob {
         DateTime.now().toIso8601String(),
       );
       await preferences.remove(lastErrorKey(taskName));
+      final status = ctx.lastStatus;
+      if (status == null) {
+        await preferences.remove(lastStatusKey(taskName));
+      } else {
+        await preferences.setString(lastStatusKey(taskName), status);
+      }
       return true;
     } catch (e, stack) {
       logger.e('PeriodicJob $taskName failed', error: e, stackTrace: stack);
@@ -133,9 +176,25 @@ abstract class PeriodicJob {
       );
       return false;
     } finally {
+      progress.value = null;
       await ctx.close();
     }
   }
+}
+
+abstract class SettingsPeriodicJob extends PeriodicJob {
+  Setting<bool, dynamic> get enabledSetting;
+  Setting<int, dynamic> get intervalSetting;
+
+  @override
+  bool get enabled => enabledSetting.value;
+
+  @override
+  Duration get interval => Duration(hours: intervalSetting.value);
+
+  @override
+  Listenable get schedule =>
+      Listenable.merge([enabledSetting, intervalSetting]);
 }
 
 final Map<String, PeriodicJob> _jobs = {
@@ -144,7 +203,18 @@ final Map<String, PeriodicJob> _jobs = {
   AutoBackupJob().taskName: AutoBackupJob(),
 };
 
-class PeriodicService {
+class PeriodicService with ChangeNotifier {
+  static const _desktopStartDelay = Duration(minutes: 1);
+  static const _desktopCheckInterval = Duration(minutes: 15);
+
+  final Map<String, ExtensionJob> _extensionJobs = {};
+  final Map<String, (Listenable, VoidCallback)> _extensionJobListeners = {};
+
+  /// Last schedule handed to WorkManager per extension job, so the frequent
+  /// ExtensionService notifications re-register only what changed.
+  final Map<String, (bool, Duration)> _scheduled = {};
+  bool _checkingDue = false;
+
   static Future<void> ensureInitialized() async {
     final service = PeriodicService();
     await service.init();
@@ -155,8 +225,7 @@ class PeriodicService {
   Future<void> init() async {
     await locateAsync<PreferenceService>();
     for (final job in _jobs.values) {
-      job.enabledSetting.addListener(_onSettingsChanged);
-      job.intervalSetting.addListener(_onSettingsChanged);
+      job.schedule.addListener(_onSettingsChanged);
       _reschedule(job);
     }
     // Constraints are baked into the WorkManager registration, so changing
@@ -164,20 +233,124 @@ class PeriodicService {
     settings.background.unmeteredOnly.addListener(_onSettingsChanged);
     settings.background.chargingOnly.addListener(_onSettingsChanged);
     settings.background.batteryNotLow.addListener(_onSettingsChanged);
+    unawaited(_watchExtensions());
+  }
+
+  Future<void> _watchExtensions() async {
+    final extensions = await locateAsync<ExtensionService>();
+    extensions.addListener(_syncExtensionJobs);
+    _syncExtensionJobs();
+    // WorkManager does not run on Windows; extension jobs run while the app is open instead.
+    if (Platform.isWindows) {
+      Timer(_desktopStartDelay, _runDueExtensionJobs);
+      Timer.periodic(_desktopCheckInterval, (_) => _runDueExtensionJobs());
+    }
+  }
+
+  void _syncExtensionJobs() {
+    final found = <String, ExtensionJob>{};
+    for (final extension in locate<ExtensionService>().getExtensions()) {
+      for (final (trigger, _) in ExtensionJob.declaredBy(extension)) {
+        final name = ExtensionJob.taskNameFor(extension.id, trigger);
+        found[name] =
+            _extensionJobs[name] ?? ExtensionJob(extension.id, trigger);
+      }
+    }
+    final changed =
+        found.length != _extensionJobs.length ||
+        found.keys.any((name) => !_extensionJobs.containsKey(name));
+    for (final MapEntry(key: name, value: job) in _extensionJobs.entries) {
+      if (found.containsKey(name)) continue;
+      _unwatch(name);
+      _scheduled.remove(name);
+      unawaited(_cancel(job));
+    }
+    _extensionJobs
+      ..clear()
+      ..addAll(found);
+    for (final MapEntry(key: name, value: job) in found.entries) {
+      _unwatch(name);
+      final ownSchedule = Listenable.merge([?job.extension, ?job.setting]);
+      void listener() => _rescheduleIfChanged(job);
+      ownSchedule.addListener(listener);
+      _extensionJobListeners[name] = (ownSchedule, listener);
+      _rescheduleIfChanged(job);
+    }
+    if (changed) notifyListeners();
+  }
+
+  void _unwatch(String name) {
+    if (_extensionJobListeners.remove(name) case (
+      final schedule,
+      final listener,
+    )) {
+      schedule.removeListener(listener);
+    }
+  }
+
+  void _rescheduleIfChanged(ExtensionJob job) {
+    final schedule = (job.enabled, job.interval);
+    if (_scheduled[job.taskName] == schedule) return;
+    _scheduled[job.taskName] = schedule;
+    _reschedule(job);
+  }
+
+  Future<void> _runDueExtensionJobs() async {
+    if (_checkingDue) return;
+    _checkingDue = true;
+    try {
+      final now = DateTime.now();
+      final due = _extensionJobs.values.where((job) {
+        if (!job.enabled || job.running) return false;
+        // A failed run counts too, so a broken job is not retried every check.
+        final runs = [lastRun(job), lastError(job)?.time].nonNulls;
+        if (runs.isEmpty) return true;
+        final last = runs.reduce((a, b) => a.isAfter(b) ? a : b);
+        return now.difference(last) >= job.interval;
+      }).toList();
+      if (due.isEmpty) return;
+      if (!(await BackgroundPolicy.evaluate()).allowed) return;
+      for (final job in due) {
+        await job.runAndRecord();
+      }
+    } catch (e, stack) {
+      logger.e(
+        'Running due extension jobs failed',
+        error: e,
+        stackTrace: stack,
+      );
+    } finally {
+      _checkingDue = false;
+    }
   }
 
   void _onSettingsChanged() {
     for (final job in _jobs.values) {
       _reschedule(job);
     }
+    _scheduled.clear();
+    _extensionJobs.values.forEach(_rescheduleIfChanged);
+  }
+
+  Future<void> _cancel(PeriodicJob job) async {
+    if (Platform.isWindows) return;
+    try {
+      await Workmanager().cancelByUniqueName(job.taskName);
+      logger.i('Cancelled periodic task ${job.taskName}');
+    } catch (e, stack) {
+      logger.e(
+        'Failed to cancel periodic task ${job.taskName}',
+        error: e,
+        stackTrace: stack,
+      );
+    }
   }
 
   Future<void> _reschedule(PeriodicJob job) async {
     if (Platform.isWindows) return;
     try {
-      if (!job.enabledSetting.value) {
-        await Workmanager().cancelByUniqueName(job.taskName);
-        logger.i('Cancelled periodic task ${job.taskName}');
+      if (!job.enabled) {
+        await _cancel(job);
         return;
       }
       final interval = job.interval;
@@ -186,10 +359,11 @@ class PeriodicService {
         job.taskName,
         frequency: interval,
         constraints: _constraints(job),
+        inputData: job is ExtensionJob ? job.inputData : null,
         existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
       );
       logger.i(
-        'Scheduled periodic task ${job.taskName} every ${interval.inHours} hours',
+        'Scheduled periodic task ${job.taskName} every ${interval.inMinutes} minutes',
       );
     } catch (e, stack) {
       logger.e(
@@ -213,7 +387,15 @@ class PeriodicService {
     requiresBatteryNotLow: settings.background.batteryNotLow.value,
   );
 
-  Map<String, PeriodicJob> get jobs => Map.unmodifiable(_jobs);
+  Map<String, PeriodicJob> get jobs =>
+      Map.unmodifiable({..._jobs, ..._extensionJobs});
+
+  ExtensionJob extensionJob(String extensionId, String trigger) =>
+      _extensionJobs[ExtensionJob.taskNameFor(extensionId, trigger)] ??=
+          ExtensionJob(extensionId, trigger);
+
+  String? lastStatus(PeriodicJob job) =>
+      locate<PreferenceService>().getString(lastStatusKey(job.taskName));
 
   DateTime? lastRun(PeriodicJob job) {
     final raw = locate<PreferenceService>().getString(lastRunKey(job.taskName));
@@ -264,10 +446,14 @@ void backgroundTaskDispatcher() {
       return true;
     }
 
-    final job = _jobs[task];
+    final job = _jobs[task] ?? ExtensionJob.fromInputData(inputData);
     if (job == null) {
       logger.w('No PeriodicJob registered for task $task');
       return false;
+    }
+    if (job is ExtensionJob && job.setting == null) {
+      logger.w('Extension job $task no longer exists');
+      return true;
     }
     // runAndRecord runs the job and persists the last successful run time;
     // returns false (so Workmanager retries) if the job threw.

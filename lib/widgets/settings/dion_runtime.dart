@@ -10,6 +10,7 @@ import 'package:dionysos/views/customui.dart';
 import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/errordisplay.dart';
 import 'package:dionysos/widgets/settings/setting_dropdown.dart';
+import 'package:dionysos/widgets/settings/setting_extension_job.dart';
 import 'package:dionysos/widgets/settings/setting_numberbox.dart';
 import 'package:dionysos/widgets/settings/setting_runtime_directory.dart';
 import 'package:dionysos/widgets/settings/setting_slider.dart';
@@ -60,6 +61,8 @@ class DionRuntimeSettingView extends StatelessWidget {
             title: setting.metadata.label,
             write: directory.write,
           );
+        case final SettingsUI_Job job:
+          return SettingExtensionJob(setting: setting, ui: job);
       }
     }
     switch (setting.value) {

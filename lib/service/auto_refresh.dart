@@ -21,7 +21,7 @@ const _dueMargin = Duration(hours: 6);
 /// its own terms and still sends its notifications.
 const _timeBudget = Duration(minutes: 8);
 
-class AutoRefreshJob extends PeriodicJob {
+class AutoRefreshJob extends SettingsPeriodicJob {
   @override
   String get taskName => 'autoRefreshEntries';
 
