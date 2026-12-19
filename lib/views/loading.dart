@@ -7,6 +7,7 @@ import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/directoryprovider.dart';
 import 'package:dionysos/service/downloads.dart';
 import 'package:dionysos/service/extension.dart';
+import 'package:dionysos/service/extension_library.dart';
 import 'package:dionysos/service/extension_updates.dart';
 import 'package:dionysos/service/image_store.dart';
 import 'package:dionysos/service/lansync/lansync_service.dart';
@@ -161,6 +162,12 @@ class LoadingView extends StatelessWidget {
           'RatingService',
           () async {
             await RatingService.ensureInitialized();
+          },
+        ),
+        (
+          'ExtensionLibraryService',
+          () async {
+            await ExtensionLibraryService.ensureInitialized();
           },
         ),
       ],

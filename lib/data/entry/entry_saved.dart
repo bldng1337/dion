@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:dionysos/data/category.dart';
 import 'package:dionysos/data/entry/entry_detailed.dart';
 import 'package:dionysos/data/entry/entry_overrides.dart';
+import 'package:dionysos/data/rating.dart';
 import 'package:dionysos/data/settings/extension_setting.dart';
 import 'package:dionysos/data/settings/settings.dart';
 import 'package:dionysos/data/text_replacement.dart';
@@ -388,6 +389,10 @@ class EntrySaved
   /// Category record ids as last persisted or hydrated. Null until the row was saved or read.
   Set<DBRecord>? _persistedCategoryIds;
 
+  double? _persistedRating;
+  String? _persistedNote;
+  rust.TrackStatus? _persistedTrackStatus;
+
   List<EntryExtension> entryExtensions;
   List<EntryExtension> sourceExtensions;
 
@@ -442,6 +447,23 @@ class EntrySaved
 
   void notePersistedScope() {
     _persistedCategoryIds = {for (final c in categories) c.id};
+    _persistedRating = userRating;
+    _persistedNote = note;
+    _persistedTrackStatus = trackStatusOf(categories);
+  }
+
+  List<rust.EntryActivity> get unpersistedActivities {
+    final status = trackStatusOf(categories);
+    final rating = userRating;
+    return [
+      if (rating != _persistedRating)
+        rust.EntryActivity.ratingActivity(
+          rating: rating == null ? null : rating / maxUserRating,
+        ),
+      if (note != _persistedNote) rust.EntryActivity.noteActivity(note: note),
+      if (status != _persistedTrackStatus)
+        rust.EntryActivity.statusActivity(status: status),
+    ];
   }
 
   int get latestEpisode =>
@@ -578,8 +600,12 @@ class EntrySaved
     }
   }
 
-  Future<void> save() async {
-    await locate<Database>().updateEntry(this);
+  Future<void> save({bool notifyExtensions = false, String? origin}) async {
+    await locate<Database>().updateEntry(
+      this,
+      notifyExtensions: notifyExtensions,
+      origin: origin,
+    );
   }
 
   Future<void> delete() async {
@@ -614,6 +640,9 @@ class EntrySaved
       userRating = fresh.userRating;
       note = fresh.note;
       _persistedCategoryIds = fresh._persistedCategoryIds;
+      _persistedRating = fresh._persistedRating;
+      _persistedNote = fresh._persistedNote;
+      _persistedTrackStatus = fresh._persistedTrackStatus;
       locate<Database>().notifyListeners([
         if (categoriesChanged) DBEvent.entryAddedOrRemoved,
         DBEvent.entryUpdated,

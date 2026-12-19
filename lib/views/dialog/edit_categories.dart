@@ -85,7 +85,7 @@ Future<void> _assignCategories(
 ) async {
   entry.categories = categories;
   try {
-    await entry.save();
+    await entry.save(notifyExtensions: true);
   } catch (e) {
     logger.e('Failed to save entry', error: e);
   }

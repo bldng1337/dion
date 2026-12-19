@@ -20,17 +20,18 @@ class RatingService {
     double? rating,
     RatingSource source, {
     Map<EntrySaved, double> adjusted = const {},
+    String? origin,
   }) async {
     final to = rating == null ? null : roundRating(rating);
     for (final MapEntry(key: other, value: value) in adjusted.entries) {
       if (identical(other, entry)) continue;
       other.userRating = value;
-      await other.save();
+      await other.save(notifyExtensions: true);
     }
     final from = entry.userRating;
     if (from == to) return;
     entry.userRating = to;
-    await entry.save();
+    await entry.save(notifyExtensions: true, origin: origin);
     await _log(entry, from, to, source);
   }
 

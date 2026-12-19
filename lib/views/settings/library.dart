@@ -7,10 +7,12 @@ import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
+import 'package:dionysos/utils/track_status.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
 import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/dialog.dart';
 import 'package:dionysos/widgets/dion_textbox.dart';
+import 'package:dionysos/widgets/dropdown/single_dropdown.dart';
 import 'package:dionysos/widgets/progress.dart';
 import 'package:dionysos/widgets/scaffold.dart';
 import 'package:dionysos/widgets/settings/setting_dropdown.dart';
@@ -29,6 +31,7 @@ import 'package:flutter/material.dart'
         showDialog;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
+import 'package:rdion_runtime/rdion_runtime.dart' show TrackStatus;
 
 class LibrarySettings extends StatelessWidget {
   const LibrarySettings({super.key});
@@ -128,6 +131,7 @@ class _UpdateCategoryDialogState extends State<_UpdateCategoryDialog>
   late final TextEditingController controller = TextEditingController(
     text: widget.category.name,
   )..disposedBy(scope);
+  late TrackStatus? trackStatus = widget.category.trackStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -140,6 +144,25 @@ class _UpdateCategoryDialogState extends State<_UpdateCategoryDialog>
           const Text('Update Category'),
           DionTextbox(controller: controller),
           Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Tracker status',
+                  style: DionTypography.bodyMedium(context.textSecondary),
+                ),
+              ),
+              DionDropdown<TrackStatus?>(
+                value: trackStatus,
+                items: [
+                  const DionDropdownItem(value: null, label: 'None'),
+                  for (final status in TrackStatus.values)
+                    DionDropdownItem(value: status, label: status.label),
+                ],
+                onChanged: (value) => setState(() => trackStatus = value),
+              ),
+            ],
+          ).paddingOnly(top: DionSpacing.md),
+          Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               DionTextbutton(
@@ -151,9 +174,14 @@ class _UpdateCategoryDialogState extends State<_UpdateCategoryDialog>
                 onPressed: () async {
                   final name = controller.text.trim();
                   if (name.isEmpty) return;
-                  if (name != category.name) {
+                  if (name != category.name ||
+                      trackStatus != category.trackStatus) {
                     await locate<Database>().updateCategory(
-                      category.copyWith(name: name),
+                      category.copyWith(
+                        name: name,
+                        trackStatus: trackStatus,
+                        clearTrackStatus: trackStatus == null,
+                      ),
                     );
                   }
                   if (!context.mounted) {
@@ -351,9 +379,20 @@ class _CategoryTile extends StatelessWidget {
           Icon(Icons.drag_indicator, size: 18, color: context.textTertiary),
           const SizedBox(width: DionSpacing.md),
           Expanded(
-            child: Text(
-              category.name,
-              style: DionTypography.titleSmall(context.textPrimary),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  category.name,
+                  style: DionTypography.titleSmall(context.textPrimary),
+                ),
+                if (category.trackStatus case final status?)
+                  Text(
+                    'Tracker status: ${status.label}',
+                    style: DionTypography.bodySmall(context.textTertiary),
+                  ),
+              ],
             ),
           ),
           DionIconbutton(

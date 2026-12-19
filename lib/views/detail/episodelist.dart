@@ -1,4 +1,5 @@
 import 'package:awesome_extensions/awesome_extensions.dart' hide NavigatorExt;
+import 'package:dionysos/data/entry/entry.dart';
 import 'package:dionysos/data/entry/entry_detailed.dart';
 import 'package:dionysos/data/entry/entry_saved.dart';
 import 'package:dionysos/data/source.dart';
@@ -240,11 +241,12 @@ class EpisodeTile extends StatelessWidget {
     // their release, so they are shown, but not opened, selected or
     // downloaded until a fetch lists them without the flag.
     final locked = episodepath.episode.announced == true;
+    final hasSources = episodepath.entry.hasSources;
     return Clickable(
       onLongTap: disabled || locked ? null : onSelect,
       onTap: selection
           ? onSelect
-          : disabled || locked
+          : disabled || locked || !hasSources
           ? null
           : () => episodepath.go(context),
       child: DionContainer(
@@ -364,6 +366,8 @@ class EpisodeTile extends StatelessWidget {
                   ),
                 ),
               )
+            else if (!hasSources)
+              const SizedBox.shrink()
             else if (hasCover)
               buildDownload(context).paddingAll(6)
             else

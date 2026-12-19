@@ -109,20 +109,21 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
           data.progress = null;
         }),
       ),
-      ContextMenuItem(
-        label: 'Download',
-        icon: Icons.download_outlined,
-        onTap: () async {
-          final download = locate<DownloadService>();
-          await download.download([
-            for (final index in targets)
-              if (_isSelectable(index))
-                EpisodePath(entry! as EntryDetailed, index),
-          ]);
-          selected.clear();
-          safeSetState();
-        },
-      ),
+      if (entry!.hasSources)
+        ContextMenuItem(
+          label: 'Download',
+          icon: Icons.download_outlined,
+          onTap: () async {
+            final download = locate<DownloadService>();
+            await download.download([
+              for (final index in targets)
+                if (_isSelectable(index))
+                  EpisodePath(entry! as EntryDetailed, index),
+            ]);
+            selected.clear();
+            safeSetState();
+          },
+        ),
       ContextMenuItem(
         label: 'Delete Download',
         icon: Icons.delete_outline,
@@ -457,7 +458,9 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
     return NavScaff(
       showNavbar: false,
       floatingActionButton:
-          (entry is EntrySaved && (entry!.extension?.isenabled ?? false))
+          (entry is EntrySaved &&
+              (entry!.extension?.isenabled ?? false) &&
+              entry!.hasSources)
           ? ActionButton(
               tooltip: 'Continue',
               onPressed: () async {

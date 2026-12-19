@@ -82,12 +82,12 @@ dependencies:
   metis:
     git:
       url: https://github.com/bldng1337/metis.git
-      ref: cf7412326cd03d188d21f459cec94cf2e4bd6ba4
+      ref: 4c0b4ad1a33be280421182e9cf92787bfeabf8a9
   rdion_runtime:
     git:
       url: https://github.com/bldng1337/dion-runtime.git
       path: dart/rdion_runtime/
-      ref: 7ead95027c574176e1200068984aed572efff013
+      ref: b7cbbfcb5d52de316094144f2af9bf4ec8dd80db
   tailscale:
     git:
       url: https://github.com/bldng1337/tailscale_dart.git

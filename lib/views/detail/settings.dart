@@ -60,7 +60,7 @@ class _SettingsPopupState extends State<SettingsPopup>
     final db = locate<Database>();
     extsettings = widget.entry.extsettings;
     scope.addDispose(() async {
-      await widget.entry.save();
+      await widget.entry.save(notifyExtensions: true);
       await widget.entry.extension?.save();
     });
     db.getCategories().then((categories) {

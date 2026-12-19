@@ -793,7 +793,7 @@ class _LibraryButtonState extends State<_LibraryButton> {
       entry,
       result.entryExtensionIds.difference(before),
     );
-    await entry.save();
+    await entry.save(notifyExtensions: true);
     if (mounted) {
       context.replace('/detail', extra: [entry]);
     }

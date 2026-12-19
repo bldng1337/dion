@@ -7,6 +7,7 @@ import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/widgets/dynamic_grid.dart';
 import 'package:metis/adapter/dataclass.dart';
 import 'package:metis/metis.dart';
+import 'package:rdion_runtime/rdion_runtime.dart' show JsonTrackStatus, TrackStatus;
 import 'package:uuid/uuid.dart';
 
 class Category with DBConstClass {
@@ -14,25 +15,42 @@ class Category with DBConstClass {
   final String name;
   final int index;
 
-  const Category(this.name, this.id, this.index);
+  final TrackStatus? trackStatus;
+
+  const Category(this.name, this.id, this.index, {this.trackStatus});
 
   factory Category.construct(String name, int index) =>
       Category(name, DBRecord('category', const Uuid().v4()), index);
 
-  Category copyWith({String? name, DBRecord? id, int? index}) {
-    return Category(name ?? this.name, id ?? this.id, index ?? this.index);
+  Category copyWith({
+    String? name,
+    DBRecord? id,
+    int? index,
+    TrackStatus? trackStatus,
+    bool clearTrackStatus = false,
+  }) {
+    return Category(
+      name ?? this.name,
+      id ?? this.id,
+      index ?? this.index,
+      trackStatus: clearTrackStatus ? null : trackStatus ?? this.trackStatus,
+    );
   }
 
   Category.fromJson(Map<String, dynamic> json)
     : name = json['name'] as String,
       id = json['id'] as DBRecord,
-      index = json['index'] as int? ?? 0;
+      index = json['index'] as int? ?? 0,
+      trackStatus = json['trackStatus'] == null
+          ? null
+          : JsonTrackStatus.fromJson(json['trackStatus']);
 
   Map<String, dynamic> toJson() => {
     'version': categorySerializeVersion.current,
     'name': name,
     'id': id,
     'index': index,
+    if (trackStatus != null) 'trackStatus': trackStatus!.toJson(),
   };
 
   @override
@@ -54,3 +72,17 @@ class Category with DBConstClass {
     pageSize: 25,
   );
 }
+
+TrackStatus? trackStatusOf(Iterable<Category> categories) =>
+    (categories.where((c) => c.trackStatus != null).toList()
+          ..sort((a, b) => a.index.compareTo(b.index)))
+        .firstOrNull
+        ?.trackStatus;
+
+Category? categoryForTrackStatus(
+  Iterable<Category> categories,
+  TrackStatus status,
+) =>
+    (categories.where((c) => c.trackStatus == status).toList()
+          ..sort((a, b) => a.index.compareTo(b.index)))
+        .firstOrNull;

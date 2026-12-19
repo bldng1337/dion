@@ -4,7 +4,8 @@ import 'package:dionysos/data/entry/entry.dart';
 enum RatingSource {
   stars('stars'),
   beam('rating beam'),
-  tierList('tier list');
+  tierList('tier list'),
+  extension('extension');
 
   final String label;
   const RatingSource(this.label);

@@ -47,7 +47,9 @@ class MockExtension with ChangeNotifier implements Extension {
       rust.MediaType.audio,
       rust.MediaType.book,
     },
-    extensionType: {const rust.ExtensionType.entryProvider(hasSearch: true)},
+    extensionType: {
+      const rust.ExtensionType.entryProvider(hasSearch: true, hasSources: true),
+    },
     version: '1.0.0',
     license: 'MIT',
     compatible: true,

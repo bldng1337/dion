@@ -15,6 +15,7 @@ import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/directoryprovider.dart';
 import 'package:dionysos/service/downloads.dart';
 import 'package:dionysos/service/extension.dart';
+import 'package:dionysos/service/extension_library.dart';
 import 'package:dionysos/service/image_store.dart';
 import 'package:dionysos/service/mock_extension.dart';
 import 'package:dionysos/service/mock_tracker_extension.dart';
@@ -150,6 +151,12 @@ class _ExtensionViewHandle {
       navigator.removeRoute(route);
     }
   }
+}
+
+extension ExtensionSources on Extension {
+  bool get providesSources =>
+      getExtensionTypeOrNull<rust.ExtensionType_EntryProvider>()?.hasSources ??
+      true;
 }
 
 class Extension extends ChangeNotifier {
@@ -663,6 +670,7 @@ class Extension extends ChangeNotifier {
         final mapRes = await extension._proxy.mapSource(
           source: resSource,
           epid: ep.episode.id,
+          entry: entry.toRust,
           settings: entryExtension.extensionSettings,
           token: token,
         );
@@ -1269,6 +1277,41 @@ class ExtensionService with ChangeNotifier {
             await nativePath.create(recursive: true);
             return nativePath.absolute.path;
           },
+          getLibraryEntries: () => _libraryCall(
+            data.id,
+            'read the library',
+            () => locate<ExtensionLibraryService>().entries(data.id),
+          ),
+          setEntryRating: (entry, rating, changedAt) => _libraryCall(
+            data.id,
+            'set the rating of ${entry.uid}',
+            () => locate<ExtensionLibraryService>().setRating(
+              data.id,
+              entry,
+              rating,
+              changedAt,
+            ),
+          ),
+          setEntryStatus: (entry, status, changedAt) => _libraryCall(
+            data.id,
+            'set the status of ${entry.uid}',
+            () => locate<ExtensionLibraryService>().setStatus(
+              data.id,
+              entry,
+              status,
+              changedAt,
+            ),
+          ),
+          importEntries: (entries) => _libraryCall(
+            data.id,
+            'import ${entries.length} entries',
+            () => locate<ExtensionLibraryService>().import(data.id, entries),
+          ),
+          removeEntry: (entry) => _libraryCall(
+            data.id,
+            'remove ${entry.uid}',
+            () => locate<ExtensionLibraryService>().remove(data.id, entry),
+          ),
         );
       },
       getPath: () async {
@@ -1277,6 +1320,23 @@ class ExtensionService with ChangeNotifier {
         return nativePath.absolute.path;
       },
     );
+  }
+
+  static Future<T?> _libraryCall<T>(
+    String extensionId,
+    String what,
+    Future<T> Function() call,
+  ) async {
+    try {
+      return await call();
+    } catch (e, stack) {
+      logger.e(
+        'Failed to $what for extension $extensionId',
+        error: e,
+        stackTrace: stack,
+      );
+      return null;
+    }
   }
 
   Future<ExtensionService> init() async {

@@ -111,6 +111,7 @@ class _MigrateEntryPageState extends State<MigrateEntryPage>
           extfilter: (e) =>
               e.isenabled &&
               e.searchEnabled &&
+              e.providesSources &&
               (e.getExtensionTypeOrNull<ExtensionType_EntryProvider>() !=
                       null ||
                   e.data.extensionType.isEmpty),

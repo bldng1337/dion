@@ -126,3 +126,7 @@ class EntryImpl implements Entry {
 
   Map<String, dynamic> toJson() => toEntryJson();
 }
+
+extension EntrySources on Entry {
+  bool get hasSources => extension?.providesSources ?? true;
+}

@@ -77,6 +77,9 @@ class _PermissionViewState extends State<PermissionView>
       Permission_Network() => 'Network Access',
       Permission_ActionPopup() => 'Action Popup',
       Permission_ArbitraryNetwork() => 'Unrestricted Network Access',
+      Permission_Library(:final write) =>
+        write ? 'Library Changes' : 'Library Access',
+      Permission_LibraryImport() => 'Add to Library',
     };
   }
 
@@ -86,6 +89,8 @@ class _PermissionViewState extends State<PermissionView>
       Permission_Network() => Icons.wifi,
       Permission_ActionPopup() => Icons.web_asset,
       Permission_ArbitraryNetwork() => Icons.public,
+      Permission_Library() => Icons.collections_bookmark,
+      Permission_LibraryImport() => Icons.library_add,
     };
   }
 
@@ -96,6 +101,12 @@ class _PermissionViewState extends State<PermissionView>
       Permission_Network(:final domains) => 'Domains: ${domains.join(', ')}',
       Permission_ActionPopup() => 'Can display action popups',
       Permission_ArbitraryNetwork() => 'Can access any network domain',
+      Permission_Library(:final write) =>
+        write
+            ? 'Can change the rating and status of library entries it is attached to'
+            : 'Can read the rating, note and status of library entries it is attached to',
+      Permission_LibraryImport() =>
+        'Can add its own entries to your library and remove them',
     };
   }
 

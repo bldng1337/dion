@@ -141,7 +141,7 @@ class EntryDetailedImpl implements EntryDetailed {
     final existing = await locate<Database>().isSaved(this);
     if (existing != null) {
       existing.categories = categories;
-      await existing.save();
+      await existing.save(notifyExtensions: true);
       return existing;
     }
     final saved = EntrySaved(

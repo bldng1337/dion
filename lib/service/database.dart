@@ -13,6 +13,7 @@ import 'package:dionysos/data/settings/appsettings.dart';
 import 'package:dionysos/service/directoryprovider.dart';
 import 'package:dionysos/service/downloads.dart';
 import 'package:dionysos/service/extension.dart';
+import 'package:dionysos/service/extension_library.dart';
 import 'package:dionysos/service/image_store.dart';
 import 'package:dionysos/service/lansync/lansync_service.dart';
 import 'package:dionysos/service/preference.dart';
@@ -936,15 +937,30 @@ ORDER BY total DESC
     }
   }
 
-  Future<void> addEntry(EntrySaved entry) async {
+  Future<void> addEntry(
+    EntrySaved entry, {
+    bool notifyExtensions = false,
+    String? origin,
+  }) async {
+    final activities = notifyExtensions
+        ? entry.unpersistedActivities
+        : const <EntryActivity>[];
     await adapter.save(entry);
     entry.notePersistedScope();
     notifyListeners([DBEvent.entryAddedOrRemoved]);
     _downloadedUidsCache = null;
     storeEntryImages(entry);
+    _notifyExtensions(entry, activities, origin);
   }
 
-  Future<void> updateEntry(EntrySaved entry) async {
+  Future<void> updateEntry(
+    EntrySaved entry, {
+    bool notifyExtensions = false,
+    String? origin,
+  }) async {
+    final activities = notifyExtensions
+        ? entry.unpersistedActivities
+        : const <EntryActivity>[];
     await adapter.save(entry);
     // Instances are mutated in place before saving, so a category change can
     // only be detected against the ids last persisted or hydrated. A scope
@@ -956,7 +972,47 @@ ORDER BY total DESC
     ]);
     entry.notePersistedScope();
     storeEntryImages(entry);
+    _notifyExtensions(entry, activities, origin);
   }
+
+  void _notifyExtensions(
+    EntrySaved entry,
+    List<EntryActivity> activities,
+    String? origin,
+  ) {
+    if (activities.isEmpty || !has<ExtensionLibraryService>()) return;
+    unawaited(
+      locate<ExtensionLibraryService>().notify(
+        entry,
+        activities,
+        origin: origin,
+      ),
+    );
+  }
+
+  Future<List<EntrySaved>> getEntriesForExtension(String extensionId) =>
+      _getEntriesSQL(
+        'SELECT * FROM type::table(\$entry) '
+        'WHERE extensionid = \$id OR \$id IN entryExtensions.extensionId',
+        {'entry': entryTable.tb, 'id': extensionId},
+      ).toList();
+
+  Future<DateTime?> entryFieldChangedAt(
+    EntrySaved entry,
+    String field, {
+    Object? element,
+  }) => db
+      .getAdapter<CrdtAdapter>()
+      .fieldChangedAt(entry.dbId, field, element: element);
+
+  Future<void> backdateEntryField(
+    EntrySaved entry,
+    String field,
+    DateTime at, {
+    Iterable<Object?>? elements,
+  }) => db
+      .getAdapter<CrdtAdapter>()
+      .backdateField(entry.dbId, field, at, elements: elements);
 
   void storeEntryImages(EntrySaved entry) {
     if (!has<ImageStoreService>()) return;

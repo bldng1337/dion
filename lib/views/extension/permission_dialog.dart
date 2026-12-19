@@ -40,6 +40,9 @@ class PermissionRequestDialog extends StatelessWidget {
       Permission_Network() => 'Network Access',
       Permission_ActionPopup() => 'Action Popup',
       Permission_ArbitraryNetwork() => 'Unrestricted Network Access',
+      Permission_Library(:final write) =>
+        write ? 'Library Changes' : 'Library Access',
+      Permission_LibraryImport() => 'Add to Library',
     };
   }
 
@@ -49,6 +52,8 @@ class PermissionRequestDialog extends StatelessWidget {
       Permission_Network() => Icons.wifi,
       Permission_ActionPopup() => Icons.web_asset,
       Permission_ArbitraryNetwork() => Icons.public,
+      Permission_Library() => Icons.collections_bookmark,
+      Permission_LibraryImport() => Icons.library_add,
     };
   }
 
@@ -86,6 +91,19 @@ class PermissionRequestDialog extends StatelessWidget {
       Permission_ArbitraryNetwork() => Text(
         'This extension wants unrestricted network access to any domain.',
         style: context.bodyMedium?.copyWith(color: DionColors.warning),
+      ),
+      Permission_Library(:final write) => Text(
+        write
+            ? 'This extension wants to change the rating and status of the '
+                  'library entries it is attached to.'
+            : 'This extension wants to read the rating, note and status of '
+                  'the library entries it is attached to.',
+        style: context.bodyMedium,
+      ),
+      Permission_LibraryImport() => Text(
+        'This extension wants to add its own entries to your library and '
+        'remove them again.',
+        style: context.bodyMedium,
       ),
     };
   }
@@ -290,6 +308,9 @@ class ExtensionInstallConsentDialog extends StatelessWidget {
       Permission_Network() => 'Network Access',
       Permission_ActionPopup() => 'Action Popup',
       Permission_ArbitraryNetwork() => 'Unrestricted Network Access',
+      Permission_Library(:final write) =>
+        write ? 'Library Changes' : 'Library Access',
+      Permission_LibraryImport() => 'Add to Library',
     };
   }
 
@@ -299,6 +320,8 @@ class ExtensionInstallConsentDialog extends StatelessWidget {
       Permission_Network() => Icons.wifi,
       Permission_ActionPopup() => Icons.web_asset,
       Permission_ArbitraryNetwork() => Icons.public,
+      Permission_Library() => Icons.collections_bookmark,
+      Permission_LibraryImport() => Icons.library_add,
     };
   }
 
@@ -319,6 +342,16 @@ class ExtensionInstallConsentDialog extends StatelessWidget {
       Permission_ArbitraryNetwork() => Text(
         'Can access any network domain',
         style: context.bodySmall?.copyWith(color: DionColors.warning),
+      ),
+      Permission_Library(:final write) => Text(
+        write
+            ? 'Can change the rating and status of library entries it is attached to'
+            : 'Can read the rating, note and status of library entries it is attached to',
+        style: context.bodySmall,
+      ),
+      Permission_LibraryImport() => Text(
+        'Can add its own entries to your library and remove them',
+        style: context.bodySmall,
       ),
     };
   }

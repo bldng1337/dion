@@ -118,7 +118,7 @@ class _NoteEditorPageState extends State<NoteEditorPage>
 
   Future<void> _write(String? text, String? previous) async {
     try {
-      await widget.entry.save();
+      await widget.entry.save(notifyExtensions: true);
     } catch (e, stack) {
       // Not saved after all, so the next save, including the one on dispose,
       // must not skip this text.
