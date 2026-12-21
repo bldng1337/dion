@@ -22,6 +22,7 @@ import 'package:dionysos/service/player.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/file_utils.dart';
 import 'package:dionysos/utils/log.dart';
+import 'package:dionysos/utils/media_tls.dart';
 import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/service.dart';
@@ -69,6 +70,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
   bool loading = true;
 
   int _loadGeneration = 0;
+  int _openGeneration = 0;
 
   SubtitleTrack _subtitleTrack(Subtitles sub) => SubtitleTrack.uri(
     isFileUrl(sub.url.url)
@@ -119,6 +121,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
       ),
     );
     this.player = player;
+    await applyTlsVerification(player);
     controller = VideoController(player);
     chapterController = ChapterController(
       player: player,
@@ -173,6 +176,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
           return;
         }
         final stream = currentVideo!.sources[getStreamIndex()];
+        _openGeneration = generation;
         await player.open(
           Media(
             resolveProxyUrl(stream.url.url),
@@ -214,6 +218,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
         loading = true;
         final startduration = player.state.position;
         final stream = video.sources[getStreamIndex()];
+        _openGeneration = _loadGeneration;
         await player.open(
           Media(
             resolveProxyUrl(stream.url.url),
@@ -275,6 +280,12 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
     Observer(() {
       player.setRate(settings.videoSettings.speed.value);
     }, settings.videoSettings.speed).disposedBy(scope);
+    Observer(
+      () => applyTlsVerification(player),
+      settings.network.allowInsecureHttps,
+      callOnInit: false,
+      callIndirectly: false,
+    ).disposedBy(scope);
     await player.setPlaylistMode(PlaylistMode.none);
     if (!mounted) return;
 
@@ -307,6 +318,9 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
             return;
           }
           if (loading) return;
+          if (exception != null) {
+            setState(() => exception = null);
+          }
           SessionData.of(context)?.manager.keepSessionAlive();
           widget.source.episode.data.progress =
               '${getStreamIndex()}:${event.inMilliseconds}';
@@ -319,6 +333,16 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
           if (event.inSeconds % 5 == 0) {
             SessionData.of(context)?.manager.keepSessionAlive(saveToDb: true);
           }
+        })
+        .disposedBy(scope);
+    player.stream.log
+        .listen((log) {
+          if (!isTlsFailure(log)) return;
+          if (_openGeneration != _loadGeneration) return;
+          if (!mounted) return;
+          setState(() {
+            exception = tlsFailureException(log);
+          });
         })
         .disposedBy(scope);
   }

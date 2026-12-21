@@ -432,6 +432,12 @@ final settings = (
       ),
     ),
   ),
+  network: (
+    allowInsecureHttps: Setting(
+      false,
+      const PreferenceBoolMetaData('network.allowinsecurehttps'),
+    )..addCollection(preferenceCollection),
+  ),
   audioBookSettings: (
     volume: Setting(50.0, const PreferenceDoubleMetaData('audiobook.volume'))
       ..addCollection(preferenceCollection),

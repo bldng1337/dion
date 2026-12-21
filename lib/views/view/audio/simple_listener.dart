@@ -20,6 +20,7 @@ import 'package:dionysos/service/network.dart';
 import 'package:dionysos/service/player.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/log.dart';
+import 'package:dionysos/utils/media_tls.dart';
 import 'package:dionysos/utils/media_type.dart';
 import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/open_url.dart';
@@ -65,6 +66,7 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
   bool loading = false;
 
   int _loadGeneration = 0;
+  int _openGeneration = 0;
 
   int getStreamIndex() {
     if ((currentAudio?.sources.length ?? 0) <= streamIndex.value) {
@@ -94,6 +96,7 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
       ),
     );
     this.player = player;
+    await applyTlsVerification(player);
     _progressStream = _buildProgressStream(player);
     chapterController = ChapterController(
       player: player,
@@ -147,6 +150,7 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
         }
         final stream = currentAudio!.sources[getStreamIndex()];
         logger.d('Opening audio stream at position $startduration');
+        _openGeneration = generation;
         await player.open(
           Media(
             resolveProxyUrl(stream.url.url),
@@ -188,6 +192,7 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
         }
         final startduration = player.state.position;
         final stream = audio.sources[getStreamIndex()];
+        _openGeneration = _loadGeneration;
         await player.open(
           Media(
             resolveProxyUrl(stream.url.url),
@@ -244,6 +249,12 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
       settings.audioBookSettings.speed,
       callIndirectly: false,
     ).disposedBy(scope);
+    Observer(
+      () => applyTlsVerification(player),
+      settings.network.allowInsecureHttps,
+      callOnInit: false,
+      callIndirectly: false,
+    ).disposedBy(scope);
     await player.setPlaylistMode(PlaylistMode.none);
     if (!mounted) return;
 
@@ -272,6 +283,9 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
         .listen((event) {
           if (mounted == false) return;
           if (loading) return;
+          if (exception != null) {
+            setState(() => exception = null);
+          }
           SessionData.of(context)?.manager.keepSessionAlive();
           widget.source.episode.data.progress = '${event.inMilliseconds}';
           final secs = event.inSeconds;
@@ -284,6 +298,16 @@ class _SimpleAudioListenerState extends State<SimpleAudioListener>
               event.inMilliseconds / total > 0.5) {
             widget.source.cache.preload(widget.source.episode.next);
           }
+        })
+        .disposedBy(scope);
+    player.stream.log
+        .listen((log) {
+          if (!isTlsFailure(log)) return;
+          if (_openGeneration != _loadGeneration) return;
+          if (!mounted) return;
+          setState(() {
+            exception = tlsFailureException(log);
+          });
         })
         .disposedBy(scope);
   }
