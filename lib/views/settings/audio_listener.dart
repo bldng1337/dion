@@ -25,7 +25,7 @@ class AudioListenerSettings extends StatelessWidget {
                 title: 'Volume',
                 description: 'Master volume level',
                 min: 1.0,
-                max: 100.0,
+                max: 200.0,
                 step: 5.0,
                 setting: settings.audioBookSettings.volume,
               ),

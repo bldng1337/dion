@@ -56,7 +56,7 @@ class ImageListReaderSettings extends StatelessWidget {
                 title: 'Music Volume',
                 description: 'Volume level for background music',
                 min: 0.0,
-                max: 100.0,
+                max: 200.0,
                 step: 5.0,
                 setting: settings.readerSettings.imagelistreader.volume,
               ).conditional(settings.readerSettings.imagelistreader.music),
