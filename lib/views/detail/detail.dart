@@ -276,6 +276,14 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
     }
   }
 
+  void _swapEntry(Entry newEntry) {
+    safeSetState(() {
+      entry = newEntry;
+      selected.clear();
+      hovered = null;
+    });
+  }
+
   Future<void> refreshEntry({bool full = false}) async {
     try {
       if (tok.isDisposed) {
@@ -507,7 +515,9 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
                   ),
                 ).paddingAll(DionSpacing.sm),
               ),
-            SliverToBoxAdapter(child: EntryInfo(entry: entry!)),
+            SliverToBoxAdapter(
+              child: EntryInfo(entry: entry!, onEntryChanged: _swapEntry),
+            ),
             if (entry is EntryDetailed)
               EpisodeListSliver(
                 entry: entry! as EntryDetailed,

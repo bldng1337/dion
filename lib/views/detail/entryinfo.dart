@@ -51,7 +51,14 @@ import 'package:rdion_runtime/rdion_runtime.dart' as rust;
 
 class EntryInfo extends StatelessWidget {
   final Entry entry;
-  const EntryInfo({super.key, required this.entry});
+
+  final ValueChanged<Entry> onEntryChanged;
+
+  const EntryInfo({
+    super.key,
+    required this.entry,
+    required this.onEntryChanged,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -342,7 +349,7 @@ class EntryInfo extends StatelessWidget {
   }
 
   Widget _buildLibraryButton(BuildContext context) {
-    return _LibraryButton(entry: entry);
+    return _LibraryButton(entry: entry, onEntryChanged: onEntryChanged);
   }
 
   Widget _buildDescriptionSection(BuildContext context) {
@@ -690,7 +697,8 @@ class _DownloadInfoData {
 
 class _LibraryButton extends StatefulWidget {
   final Entry entry;
-  const _LibraryButton({required this.entry});
+  final ValueChanged<Entry> onEntryChanged;
+  const _LibraryButton({required this.entry, required this.onEntryChanged});
 
   @override
   State<_LibraryButton> createState() => _LibraryButtonState();
@@ -795,7 +803,7 @@ class _LibraryButtonState extends State<_LibraryButton> {
     );
     await entry.save(notifyExtensions: true);
     if (mounted) {
-      context.replace('/detail', extra: [entry]);
+      widget.onEntryChanged(entry);
     }
   }
 
@@ -813,7 +821,7 @@ class _LibraryButtonState extends State<_LibraryButton> {
     );
     await saved.save();
     if (mounted) {
-      context.replace('/detail', extra: [saved]);
+      widget.onEntryChanged(saved);
     }
   }
 
@@ -881,7 +889,6 @@ class _LibraryButtonState extends State<_LibraryButton> {
           type: _isInLibrary ? ButtonType.elevated : ButtonType.filled,
           onPressed: _isEnabled
               ? () async {
-                  final router = GoRouter.of(context);
                   if (widget.entry is EntrySaved) {
                     final saved = widget.entry as EntrySaved;
                     final confirmed = await showConfirmDialog(
@@ -899,7 +906,7 @@ class _LibraryButtonState extends State<_LibraryButton> {
                       final entryDetailed = await saved.toDetailed();
                       await saved.delete();
                       if (mounted) {
-                        router.replace('/detail', extra: [entryDetailed]);
+                        widget.onEntryChanged(entryDetailed);
                       }
                     } catch (e, stack) {
                       logger.e(
@@ -916,7 +923,7 @@ class _LibraryButtonState extends State<_LibraryButton> {
                     final saved = await (widget.entry as EntryDetailed)
                         .toSaved();
                     if (mounted) {
-                      router.replace('/detail', extra: [saved]);
+                      widget.onEntryChanged(saved);
                     }
                   }
                 }
