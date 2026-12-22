@@ -93,6 +93,36 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
     return currentVideo!.sub;
   }
 
+  int _preferredSubtitle() {
+    if (!settings.videoSettings.subtitles.value) return -1;
+    final language = settings.videoSettings.subtitleLanguage.value;
+    final current = subtitleIndex.value;
+    if (current >= 0 &&
+        current < subtitles.length &&
+        subtitles[current].lang == language) {
+      return current;
+    }
+    final match = subtitles.indexWhere((sub) => sub.lang == language);
+    return match < 0 ? 0 : match;
+  }
+
+  void _selectSubtitle(int index) {
+    settings.videoSettings.subtitles.value = index >= 0;
+    if (index >= 0) {
+      settings.videoSettings.subtitleLanguage.value = subtitles[index].lang;
+    }
+    setState(() => subtitleIndex.value = index);
+  }
+
+  Future<void> _applySubtitleTrack(Player player) async {
+    final index = subtitleIndex.value;
+    if (index < 0) {
+      await player.setSubtitleTrack(SubtitleTrack.no());
+    } else if (index < subtitles.length) {
+      await player.setSubtitleTrack(_subtitleTrack(subtitles[index]));
+    }
+  }
+
   int getStreamIndex() {
     if ((currentVideo?.sources.length ?? 0) <= streamIndex.value) {
       return 0;
@@ -148,10 +178,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
         setState(() {
           exception = null;
           currentVideo = source.source as Source_Video;
-          // A previous episode's track index may not exist in this one.
-          if (subtitles.isNotEmpty && subtitleIndex.value >= subtitles.length) {
-            subtitleIndex.value = 0;
-          }
+          subtitleIndex.value = _preferredSubtitle();
         });
         final prog = source.episode.data.progress?.split(':');
         Duration startduration = Duration.zero;
@@ -200,13 +227,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
         loading = false;
         await Future.delayed(DionDuration.fast);
         if (!mounted || generation != _loadGeneration) return;
-        if (subtitles.isNotEmpty &&
-            subtitleIndex.value >= 0 &&
-            subtitleIndex.value < subtitles.length) {
-          await player.setSubtitleTrack(
-            _subtitleTrack(subtitles[subtitleIndex.value]),
-          );
-        }
+        await _applySubtitleTrack(player);
       },
       widget.source,
       callIndirectly: false,
@@ -217,8 +238,9 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
         if (video == null || _restoringStream) return;
         loading = true;
         final startduration = player.state.position;
-        final stream = video.sources[getStreamIndex()];
-        _openGeneration = _loadGeneration;
+        final index = getStreamIndex();
+        final stream = video.sources[index];
+        final generation = _openGeneration = _loadGeneration;
         await player.open(
           Media(
             resolveProxyUrl(stream.url.url),
@@ -230,6 +252,13 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
         loading = false;
         if (!mounted) return;
         SessionData.of(context)?.manager.keepSessionAlive(saveToDb: true);
+        await Future.delayed(DionDuration.fast);
+        if (!mounted ||
+            generation != _loadGeneration ||
+            index != getStreamIndex()) {
+          return;
+        }
+        await _applySubtitleTrack(player);
       },
       streamIndex,
       callOnInit: false,
@@ -237,17 +266,8 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
     ).disposedBy(scope);
     Observer(
       () async {
-        if (subtitleIndex.value == -1) {
-          await player.setSubtitleTrack(SubtitleTrack.no());
-          return;
-        }
-        if (subtitleIndex.value < 0 ||
-            subtitleIndex.value >= subtitles.length) {
-          return;
-        }
-        await player.setSubtitleTrack(
-          _subtitleTrack(subtitles[subtitleIndex.value]),
-        );
+        if (loading) return;
+        await _applySubtitleTrack(player);
       },
       subtitleIndex,
       callOnInit: false,
@@ -370,6 +390,23 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
   void dispose() {
     widget.source.episode.save();
     super.dispose();
+  }
+
+  void _seekBy(Duration offset) {
+    final player = this.player;
+    if (player == null) return;
+    final target = player.state.position + offset;
+    final duration = player.state.duration;
+    if (target < Duration.zero) {
+      player.seek(Duration.zero);
+    } else if (duration == Duration.zero || target < duration) {
+      player.seek(target);
+    }
+  }
+
+  void _changeVolume(double delta) {
+    final volume = settings.videoSettings.volume;
+    volume.value = (volume.value + delta).clamp(1.0, 200.0);
   }
 
   Future<void> _nextChapter() async {
@@ -591,8 +628,7 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
           }),
         ],
         onChanged: (value) {
-          if (value == null) return;
-          setState(() => subtitleIndex.value = value);
+          if (value != null) _selectSubtitle(value);
         },
       ),
   ];
@@ -715,39 +751,16 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
           return Text(widget.source.episode.name);
         },
       ),
-      child: BindingDispatcher(
-        actions: [
-          BindingAction(
-            setting: settings.videoSettings.bindings.nextChapter,
-            onTrigger: _nextChapter,
-          ),
-          BindingAction(
-            setting: settings.videoSettings.bindings.prevChapter,
-            onTrigger: _prevChapter,
-          ),
-          BindingAction(
-            setting: settings.videoSettings.bindings.toggleBookmark,
-            onTrigger: _toggleBookmark,
-          ),
-          BindingAction(
-            setting: settings.videoSettings.bindings.openNote,
-            onTrigger: () => _openNote(),
-          ),
-        ],
-        child: Center(
-          // Size to the largest 16:9 box that fits the available area; a
-          // fixed width-derived height overflows (clipping the controls) in
-          // wide, short desktop windows.
-          child: AspectRatio(
-            aspectRatio: 16 / 9,
-            child: MaterialVideoControlsTheme(
-              normal: getPlayerTheme(false),
-              fullscreen: getPlayerTheme(true),
-              child: Video(
-                controller: controller,
-                controls: _buildControls,
-                filterQuality: FilterQuality.high,
-              ),
+      child: Center(
+        child: AspectRatio(
+          aspectRatio: 16 / 9,
+          child: MaterialVideoControlsTheme(
+            normal: getPlayerTheme(false),
+            fullscreen: getPlayerTheme(true),
+            child: Video(
+              controller: controller,
+              controls: _buildControls,
+              filterQuality: FilterQuality.high,
             ),
           ),
         ),
@@ -759,15 +772,51 @@ class _SimpleVideoPlayerState extends State<SimpleVideoPlayer>
   /// seek bar. It lives outside the controls themselves so it stays visible
   /// while they are hidden.
   Widget _buildControls(VideoState state) {
-    return Stack(
-      children: [
-        Positioned.fill(child: MaterialVideoControls(state)),
-        Positioned(
-          right: _seekBarSideInset,
-          bottom: _seekBarBottom + _seekBarContainerHeight + DionSpacing.sm,
-          child: ChapterSkipButton(controller: chapterController!),
+    final bindings = settings.videoSettings.bindings;
+    return BindingDispatcher(
+      actions: [
+        BindingAction(
+          setting: bindings.playPause,
+          onTrigger: () => player?.playOrPause(),
         ),
+        BindingAction(
+          setting: bindings.seekForward,
+          onTrigger: () => _seekBy(const Duration(seconds: 5)),
+        ),
+        BindingAction(
+          setting: bindings.seekBackward,
+          onTrigger: () => _seekBy(const Duration(seconds: -5)),
+        ),
+        BindingAction(
+          setting: bindings.volumeUp,
+          onTrigger: () => _changeVolume(5),
+        ),
+        BindingAction(
+          setting: bindings.volumeDown,
+          onTrigger: () => _changeVolume(-5),
+        ),
+        BindingAction(
+          setting: bindings.toggleFullscreen,
+          onTrigger: state.toggleFullscreen,
+        ),
+        BindingAction(setting: bindings.nextChapter, onTrigger: _nextChapter),
+        BindingAction(setting: bindings.prevChapter, onTrigger: _prevChapter),
+        BindingAction(
+          setting: bindings.toggleBookmark,
+          onTrigger: _toggleBookmark,
+        ),
+        BindingAction(setting: bindings.openNote, onTrigger: _openNote),
       ],
+      child: Stack(
+        children: [
+          Positioned.fill(child: MaterialVideoControls(state)),
+          Positioned(
+            right: _seekBarSideInset,
+            bottom: _seekBarBottom + _seekBarContainerHeight + DionSpacing.sm,
+            child: ChapterSkipButton(controller: chapterController!),
+          ),
+        ],
+      ),
     );
   }
 }

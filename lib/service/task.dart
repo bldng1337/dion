@@ -86,6 +86,7 @@ abstract class Task extends ChangeNotifier {
   bool finished = false;
   bool running = false;
   bool _cancelRequested = false;
+  Future<void>? _cancellation;
   Object? error;
   Future<void>? task;
 
@@ -141,6 +142,7 @@ abstract class Task extends ChangeNotifier {
   void run() {
     if (running) return;
     _cancelRequested = false;
+    _cancellation = null;
     status = 'Starting';
     finished = false;
     running = true;
@@ -173,27 +175,29 @@ abstract class Task extends ChangeNotifier {
         });
   }
 
-  void cancel() {
-    if (!running || _cancelRequested) return;
+  Future<void> cancel() {
+    if (_cancellation == null && running) _cancellation = _cancel();
+    return _cancellation ?? Future.value();
+  }
+
+  Future<void> _cancel() async {
     _cancelRequested = true;
     final runFuture = task;
-    unawaited(() async {
-      try {
-        await onCancel();
-      } catch (e, stack) {
-        logger.w('Cancelling task "$name" failed', error: e, stackTrace: stack);
-      }
-      // The concurrency slot stays taken until onRun has actually stopped releasing it earlier lets the next task overlap the cancelled one.
-      try {
-        await runFuture;
-      } catch (_) {
-        // Already reported by run().
-      }
-      finished = true;
-      running = false;
-      notifyListeners();
-      category?._dequeue(this);
-    }());
+    try {
+      await onCancel();
+    } catch (e, stack) {
+      logger.w('Cancelling task "$name" failed', error: e, stackTrace: stack);
+    }
+    // The concurrency slot stays taken until onRun has actually stopped releasing it earlier lets the next task overlap the cancelled one.
+    try {
+      await runFuture;
+    } catch (_) {
+      // Already reported by run().
+    }
+    finished = true;
+    running = false;
+    notifyListeners();
+    category?._dequeue(this);
   }
 
   /// Removes a queued or failed task from its queue without running it.

@@ -31,7 +31,9 @@ class EpisodePath {
 
   List<Episode> get episodes => entry.episodes;
   Episode get episode => episodes[episodenumber];
-  bool get hasnext => episodenumber + 1 < episodes.length;
+  bool get hasnext =>
+      episodenumber + 1 < episodes.length &&
+      episodes[episodenumber + 1].announced != true;
   bool get hasprev => episodenumber > 0;
 
   String get name => episode.name;
@@ -42,13 +44,14 @@ class EpisodePath {
     await supplier.setEpisodeByIndex(episodenumber - 1);
   }
 
-  Future<void> save() =>
-      entry is EntrySaved ? (entry as EntrySaved).save() : Future.value();
+  Future<void> save({bool notifyExtensions = false}) => entry is EntrySaved
+      ? (entry as EntrySaved).save(notifyExtensions: notifyExtensions)
+      : Future.value();
 
   Future<void> markFinished() async {
     if (data.finished) return;
     data.finished = true;
-    await save();
+    await save(notifyExtensions: true);
   }
 
   Future<void> goNext(SourceSupplier supplier) async {
@@ -147,7 +150,7 @@ class SourceSupplier with ChangeNotifier implements Disposable {
         );
       }
     }
-    episode.save();
+    episode.save(notifyExtensions: movingForward);
     episode = EpisodePath(entry, index);
   }
 
@@ -190,16 +193,6 @@ class SourceSupplier with ChangeNotifier implements Disposable {
     _episode = path;
     if (cache.getValue(path)?.isFailure ?? false) {
       cache.invalidate(path);
-    }
-    final entry = path.entry;
-    if (entry is EntrySaved) {
-      unawaited(
-        entry.onEntryActivity(path.episodenumber, token: tok).catchError((
-          Object e,
-        ) {
-          logger.w('Failed to report entry activity', error: e);
-        }),
-      );
     }
     cache.preload(path); // We preload here as we dont care about the return but just want to load the data if it is not loaded
     notifyListeners();

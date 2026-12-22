@@ -18,6 +18,7 @@ import 'package:dionysos/service/rating.dart';
 import 'package:dionysos/utils/color.dart';
 import 'package:dionysos/utils/custom_ui.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/extension_failure.dart';
 import 'package:dionysos/utils/file_utils.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/media_type.dart';
@@ -32,12 +33,12 @@ import 'package:dionysos/utils/toast.dart';
 import 'package:dionysos/views/customui.dart';
 import 'package:dionysos/views/detail/library_picker.dart';
 import 'package:dionysos/views/dialog/next_release.dart';
+import 'package:dionysos/views/dialog/remove_from_library.dart';
 import 'package:dionysos/views/extension/permission_dialog.dart';
 import 'package:dionysos/views/note/wiki_link.dart';
 import 'package:dionysos/widgets/bounds.dart';
 import 'package:dionysos/widgets/buttons/clickable.dart';
 import 'package:dionysos/widgets/buttons/textbutton.dart';
-import 'package:dionysos/widgets/dialog.dart';
 import 'package:dionysos/widgets/foldabletext.dart';
 import 'package:dionysos/widgets/image.dart';
 import 'package:dionysos/widgets/note_markdown.dart';
@@ -841,11 +842,8 @@ class _LibraryButtonState extends State<_LibraryButton> {
           null) {
         try {
           await entry.extension?.refreshEntryExtension(entry, ext);
-        } catch (e) {
-          logger.w(
-            'Failed to refresh newly added entry extension $id',
-            error: e,
-          );
+        } catch (e, stack) {
+          reportExtensionFailure('${ext.name} could not be applied', e, stack);
         }
       }
     }
@@ -854,14 +852,15 @@ class _LibraryButtonState extends State<_LibraryButton> {
   Future<void> _runEntryProcessors(EntrySaved entry, Set<String> ids) async {
     for (final id in ids) {
       final ext = locate<ExtensionService>().tryGetExtension(id);
-      if (ext?.getExtensionTypeOrNull<rust.ExtensionType_EntryProcessor>() ==
-          null) {
+      if (ext == null ||
+          ext.getExtensionTypeOrNull<rust.ExtensionType_EntryProcessor>() ==
+              null) {
         continue;
       }
       try {
-        await entry.extension?.refreshEntryExtension(entry, ext!);
-      } catch (e) {
-        logger.w('Failed to refresh newly added entry extension $id', error: e);
+        await entry.extension?.refreshEntryExtension(entry, ext);
+      } catch (e, stack) {
+        reportExtensionFailure('${ext.name} could not be applied', e, stack);
       }
     }
   }
@@ -890,34 +889,12 @@ class _LibraryButtonState extends State<_LibraryButton> {
           onPressed: _isEnabled
               ? () async {
                   if (widget.entry is EntrySaved) {
-                    final saved = widget.entry as EntrySaved;
-                    final confirmed = await showConfirmDialog(
+                    final removed = await confirmRemoveFromLibrary(
                       context,
-                      title: 'Remove from Library',
-                      message:
-                          'Remove "${saved.title}" from your library? Its '
-                          'progress, notes, categories and downloads are '
-                          'deleted.',
-                      confirmLabel: 'Remove',
-                      destructive: true,
+                      widget.entry as EntrySaved,
                     );
-                    if (!confirmed) return;
-                    try {
-                      final entryDetailed = await saved.toDetailed();
-                      await saved.delete();
-                      if (mounted) {
-                        widget.onEntryChanged(entryDetailed);
-                      }
-                    } catch (e, stack) {
-                      logger.e(
-                        'Failed to remove entry from library',
-                        error: e,
-                        stackTrace: stack,
-                      );
-                      showToast(
-                        'Could not remove "${saved.title}": $e',
-                        ToastKind.error,
-                      );
+                    if (removed != null && mounted) {
+                      widget.onEntryChanged(removed);
                     }
                   } else if (widget.entry is EntryDetailed) {
                     final saved = await (widget.entry as EntryDetailed)

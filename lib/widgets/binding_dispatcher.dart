@@ -71,6 +71,19 @@ class _BindingDispatcherState extends State<BindingDispatcher>
     return focusContext.findAncestorStateOfType<EditableTextState>() != null;
   }
 
+  BindingAction? _actionFor(KeyEvent event) => widget.actions
+      .where(
+        (action) => action.setting.value.whereType<KeyBind>().any(
+          (binding) => binding.matchesKey(event.logicalKey),
+        ),
+      )
+      .firstOrNull;
+
+  KeyEventResult _absorbBoundKey(FocusNode node, KeyEvent event) =>
+      event is! KeyUpEvent && !_isTypingContext() && _actionFor(event) != null
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
+
   bool _handleKey(KeyEvent event) {
     if (event is! KeyDownEvent) return false;
     // Only act while this dispatcher's route is the topmost one; shortcuts
@@ -79,15 +92,9 @@ class _BindingDispatcherState extends State<BindingDispatcher>
     final route = ModalRoute.of(context);
     if (route != null && !route.isCurrent) return false;
     if (_isTypingContext()) return false;
-    for (final action in widget.actions) {
-      for (final binding in action.setting.value) {
-        if (binding is KeyBind && binding.matchesKey(event.logicalKey)) {
-          action.onTrigger();
-          return true; // consume
-        }
-      }
-    }
-    return false;
+    final action = _actionFor(event);
+    action?.onTrigger();
+    return action != null;
   }
 
   InputZone _zoneOf(Offset? local) {
@@ -163,7 +170,7 @@ class _BindingDispatcherState extends State<BindingDispatcher>
         final dragDevices = widget.mouseDrags
             ? _dragDevices
             : _dragDevices.where((d) => d != PointerDeviceKind.mouse).toSet();
-        return RawGestureDetector(
+        final gestures = RawGestureDetector(
           key: _gestureKey,
           behavior: HitTestBehavior.translucent,
           gestures: {
@@ -218,6 +225,13 @@ class _BindingDispatcherState extends State<BindingDispatcher>
                 _triggerGesture(LongPressGesture(zone: _zoneOf(_downLocal))),
             child: widget.child,
           ),
+        );
+        return Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          includeSemantics: false,
+          onKeyEvent: _absorbBoundKey,
+          child: gestures,
         );
       },
     );

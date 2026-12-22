@@ -133,6 +133,9 @@ abstract class PeriodicJob {
 
   bool get requiresNetwork => true;
 
+  Future<bool> isDue(DateTime? lastAttempt) async =>
+      lastAttempt == null || DateTime.now().difference(lastAttempt) >= interval;
+
   final ValueNotifier<JobProgress?> progress = ValueNotifier(null);
 
   bool get running => progress.value != null;
@@ -234,17 +237,17 @@ class PeriodicService with ChangeNotifier {
     settings.background.chargingOnly.addListener(_onSettingsChanged);
     settings.background.batteryNotLow.addListener(_onSettingsChanged);
     unawaited(_watchExtensions());
+    // WorkManager does not run on Windows instead jobs run while the app is open instead.
+    if (Platform.isWindows) {
+      Timer(_desktopStartDelay, _runDueJobs);
+      Timer.periodic(_desktopCheckInterval, (_) => _runDueJobs());
+    }
   }
 
   Future<void> _watchExtensions() async {
     final extensions = await locateAsync<ExtensionService>();
     extensions.addListener(_syncExtensionJobs);
     _syncExtensionJobs();
-    // WorkManager does not run on Windows; extension jobs run while the app is open instead.
-    if (Platform.isWindows) {
-      Timer(_desktopStartDelay, _runDueExtensionJobs);
-      Timer.periodic(_desktopCheckInterval, (_) => _runDueExtensionJobs());
-    }
   }
 
   void _syncExtensionJobs() {
@@ -295,34 +298,32 @@ class PeriodicService with ChangeNotifier {
     _reschedule(job);
   }
 
-  Future<void> _runDueExtensionJobs() async {
+  Future<void> _runDueJobs() async {
     if (_checkingDue) return;
     _checkingDue = true;
     try {
-      final now = DateTime.now();
-      final due = _extensionJobs.values.where((job) {
-        if (!job.enabled || job.running) return false;
-        // A failed run counts too, so a broken job is not retried every check.
-        final runs = [lastRun(job), lastError(job)?.time].nonNulls;
-        if (runs.isEmpty) return true;
-        final last = runs.reduce((a, b) => a.isAfter(b) ? a : b);
-        return now.difference(last) >= job.interval;
-      }).toList();
+      final due = <PeriodicJob>[];
+      for (final job in jobs.values) {
+        if (!job.enabled || job.running) continue;
+        if (await job.isDue(_lastAttempt(job))) due.add(job);
+      }
       if (due.isEmpty) return;
-      if (!(await BackgroundPolicy.evaluate()).allowed) return;
+      final policy = await BackgroundPolicy.evaluate();
       for (final job in due) {
+        if (!policy.allows(requiresNetwork: job.requiresNetwork)) continue;
         await job.runAndRecord();
       }
     } catch (e, stack) {
-      logger.e(
-        'Running due extension jobs failed',
-        error: e,
-        stackTrace: stack,
-      );
+      logger.e('Running due jobs failed', error: e, stackTrace: stack);
     } finally {
       _checkingDue = false;
     }
   }
+
+  DateTime? _lastAttempt(PeriodicJob job) => [
+    lastRun(job),
+    lastError(job)?.time,
+  ].nonNulls.fold(null, (a, b) => a == null || b.isAfter(a) ? b : a);
 
   void _onSettingsChanged() {
     for (final job in _jobs.values) {

@@ -16,6 +16,7 @@ import 'package:dionysos/service/extension.dart'
         TextStyle,
         WrapAlignment;
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/extension_failure.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
@@ -128,10 +129,10 @@ class _SettingsPopupState extends State<SettingsPopup>
       );
       await widget.entry.save();
     } catch (e, stack) {
-      logger.w(
-        'Failed to run added entry extension ${extension.id}',
-        error: e,
-        stackTrace: stack,
+      reportExtensionFailure(
+        '${extension.name} could not be applied',
+        e,
+        stack,
       );
     }
     safeSetState(() {});
@@ -153,10 +154,10 @@ class _SettingsPopupState extends State<SettingsPopup>
         ..ui = null;
       await widget.entry.save();
     } catch (e, stack) {
-      logger.w(
-        'Failed to recompose entry after removing ${removed.extensionId}',
-        error: e,
-        stackTrace: stack,
+      reportExtensionFailure(
+        '${removed.extension?.name ?? removed.extensionId} could not be removed',
+        e,
+        stack,
       );
     }
     safeSetState(() {});
@@ -177,10 +178,16 @@ class _SettingsPopupState extends State<SettingsPopup>
       );
       return;
     }
-    await entrySourceExtension.refreshEntryExtension(
-      widget.entry,
-      entryExtension.extension!,
-    );
+    final extension = entryExtension.extension!;
+    try {
+      await entrySourceExtension.refreshEntryExtension(widget.entry, extension);
+    } catch (e, stack) {
+      reportExtensionFailure(
+        '${extension.name} could not be refreshed',
+        e,
+        stack,
+      );
+    }
     safeSetState(() {}); // We dont have anything direct here as the extension itself should update the settings, but we need to trigger a rebuild to show the updated settings
   }
 

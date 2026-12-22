@@ -679,12 +679,15 @@ class Extension extends ChangeNotifier {
         if (!processor.sourcetypes.contains(resSource.type)) {
           continue;
         }
-        final mapRes = await extension._proxy.mapSource(
-          source: resSource,
-          epid: ep.episode.id,
-          entry: entry.toRust,
-          settings: entryExtension.extensionSettings,
-          token: token,
+        final mapRes = await AttachedExtensionException.guard(
+          extension,
+          () => extension._proxy.mapSource(
+            source: resSource,
+            epid: ep.episode.id,
+            entry: entry.toRust,
+            settings: entryExtension.extensionSettings,
+            token: token,
+          ),
         );
         resSource = mapRes.source;
         entryExtension.extensionSettings =
@@ -809,6 +812,29 @@ class ExtensionNotFoundException implements Exception {
   }
 }
 
+class AttachedExtensionException implements Exception {
+  final Extension extension;
+  final Object cause;
+  const AttachedExtensionException(this.extension, this.cause);
+
+  static Future<T> guard<T>(
+    Extension extension,
+    Future<T> Function() run,
+  ) async {
+    try {
+      return await run();
+    } catch (e, stack) {
+      Error.throwWithStackTrace(
+        AttachedExtensionException(extension, e),
+        stack,
+      );
+    }
+  }
+
+  @override
+  String toString() => 'Attached extension "${extension.name}" failed: $cause';
+}
+
 Future<void> remapSavedEntry(
   EntrySaved e, {
   String? only,
@@ -817,7 +843,7 @@ Future<void> remapSavedEntry(
 }) async {
   // The fold carries no ui: the source ui lives in original, each
   // extension's ui is stored on its EntryExtension.
-  final doc = e.original.toJson() as Map<String, dynamic>..remove('ui');
+  var doc = e.original.toJson() as Map<String, dynamic>..remove('ui');
   for (final entryExtension in e.entryExtensions) {
     final extension = entryExtension.extension;
     final processor = extension
@@ -839,7 +865,7 @@ Future<void> remapSavedEntry(
         entryExtension.patch != null &&
         entryExtension.patchGeneration == e.generation) {
       try {
-        applyJsonPatch(doc, entryExtension.patch!);
+        doc = applyJsonPatch(doc, entryExtension.patch!);
         applied = true;
       } catch (err, stack) {
         // Positional patch no longer fits the document (e.g. an extension
@@ -864,10 +890,13 @@ Future<void> remapSavedEntry(
     final input = rust.JsonEntryDetailed.fromJson(
       Map<String, dynamic>.from(doc),
     );
-    final mapRes = await extension.mapEntry(
-      input,
-      entryExtension.extensionSettings,
-      token: token,
+    final mapRes = await AttachedExtensionException.guard(
+      extension,
+      () => extension.mapEntry(
+        input,
+        entryExtension.extensionSettings,
+        token: token,
+      ),
     );
     entryExtension.extensionSettings = mapRes.settings;
     entryExtension.ui = mapRes.entry.ui;
@@ -875,9 +904,7 @@ Future<void> remapSavedEntry(
       ..remove('ui');
     entryExtension.patch = diffJson(doc, resultDoc);
     entryExtension.patchGeneration = e.generation;
-    doc
-      ..clear()
-      ..addAll(resultDoc);
+    doc = resultDoc;
   }
   e.entry = rust.JsonEntryDetailed.fromJson(doc);
 }

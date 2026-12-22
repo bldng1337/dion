@@ -236,7 +236,7 @@ class InternetFile {
       }
 
       final playlist = selectBestVariant(m3u8.sublist(1));
-      var part = 0;
+      final artefacts = <String, File>{};
       final urimatcher = RegExp('URI="([^"]*)"');
       final newplaylist = <String>[];
       var followsStreamInf = false;
@@ -271,30 +271,33 @@ class InternetFile {
               !resolved.startsWith('https://')) {
             continue;
           }
-          if (part >= _maxM3u8Artefacts) {
-            throw Exception('m3u8 playlist has too many segments: $link');
+          var res = artefacts[resolved];
+          if (res == null) {
+            final part = artefacts.length;
+            if (part >= _maxM3u8Artefacts) {
+              throw Exception('m3u8 playlist has too many segments: $link');
+            }
+            if (isPlaylistUri || _pointsToPlaylist(artefactLink)) {
+              res = await downloadm3u8(
+                resolved,
+                contentdir.getFile('artefact$part.m3u8'),
+                headers: headers,
+                rhttpToken: rhttpToken,
+                onReceiveProgress: partProgress,
+                depth: depth + 1,
+              );
+            } else {
+              res = await streamToFile(
+                resolved,
+                fromURI(resolved, contentdir, filename: 'artefact$part'),
+                headers: headers,
+                rhttpToken: rhttpToken,
+                onReceiveProgress: partProgress,
+                resolveEnding: true,
+              );
+            }
+            artefacts[resolved] = res;
           }
-          final File res;
-          if (isPlaylistUri || _pointsToPlaylist(artefactLink)) {
-            res = await downloadm3u8(
-              resolved,
-              contentdir.getFile('artefact$part.m3u8'),
-              headers: headers,
-              rhttpToken: rhttpToken,
-              onReceiveProgress: partProgress,
-              depth: depth + 1,
-            );
-          } else {
-            res = await streamToFile(
-              resolved,
-              fromURI(resolved, contentdir, filename: 'artefact$part'),
-              headers: headers,
-              rhttpToken: rhttpToken,
-              onReceiveProgress: partProgress,
-              resolveEnding: true,
-            );
-          }
-          part++;
           e = e.replaceAll(
             artefactLink,
             res.relativePath(dir).replaceAll(r'\', '/'),

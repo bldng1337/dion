@@ -22,10 +22,19 @@ abstract class DataSource<T> {
   Object? error;
   StackTrace? errorTrace;
   StreamController<List<Result<T>>>? streamController;
+  bool isfinished = false;
+  bool requesting = false;
+  int index = 0;
   Future<void> requestMore();
-  bool get isfinished;
-  bool get requesting;
-  void reset();
+
+  void reset() {
+    bumpGeneration();
+    index = 0;
+    isfinished = false;
+    requesting = false;
+    error = null;
+    errorTrace = null;
+  }
 
   int _generation = 0;
   Completer<void>? _pending;
@@ -48,93 +57,10 @@ abstract class DataSource<T> {
   }
 }
 
-class StreamSource<T> extends DataSource<T> {
-  final Stream<List<T>> Function(int index) loadmore;
-  @override
-  bool isfinished = false;
-  int index = 0;
-  @override
-  bool requesting = false;
-  StreamSubscription<List<T>>? _subscription;
-  StreamSource(this.loadmore);
-
-  @override
-  Future<void> requestMore() async {
-    if (requesting) return;
-    if (isfinished) return;
-    if (streamController == null) return;
-    requesting = true;
-    final generation = _generation;
-    final completer = _pending = Completer<void>();
-    _subscription = loadmore(index++).listen(
-      (e) {
-        if (generation != _generation) return;
-        if (e.isEmpty) {
-          isfinished = true;
-          return;
-        }
-        streamController?.add(e.map((e) => Result.success(e)).toList());
-      },
-      onError: (Object e, Object stack) {
-        if (generation != _generation) return;
-        try {
-          fail(e, stack is StackTrace ? stack : null);
-        } finally {
-          isfinished = true;
-          requesting = false;
-          if (!completer.isCompleted) completer.complete();
-        }
-      },
-      cancelOnError: true,
-      onDone: () {
-        if (generation != _generation) return;
-        requesting = false;
-        completer.complete();
-      },
-    );
-    await completer.future;
-  }
-
-  @override
-  void reset() {
-    bumpGeneration();
-    _subscription?.cancel();
-    _subscription = null;
-    _releasePending();
-    index = 0;
-    isfinished = false;
-    requesting = false;
-    error = null;
-    errorTrace = null;
-  }
-
-  @override
-  String toString() {
-    return 'StreamSource{loadmore: $loadmore, index: $index, isfinished: $isfinished, requesting: $requesting}';
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is StreamSource<T> &&
-        other.loadmore == loadmore &&
-        other.index == index &&
-        other.isfinished == isfinished &&
-        other.requesting == requesting;
-  }
-
-  @override
-  int get hashCode => Object.hash(loadmore, index, isfinished, requesting);
-}
-
 class SingleStreamSource<T> extends DataSource<T> {
   final Stream<T> Function(int index) loadmore;
 
   final int? pageSize;
-  @override
-  bool isfinished = false;
-  int index = 0;
-  @override
-  bool requesting = false;
   StreamSubscription<T>? _subscription;
   SingleStreamSource(this.loadmore, {this.pageSize});
 
@@ -181,15 +107,10 @@ class SingleStreamSource<T> extends DataSource<T> {
 
   @override
   void reset() {
-    bumpGeneration();
+    super.reset();
     _subscription?.cancel();
     _subscription = null;
     _releasePending();
-    index = 0;
-    isfinished = false;
-    requesting = false;
-    error = null;
-    errorTrace = null;
   }
 
   @override
@@ -212,167 +133,6 @@ class SingleStreamSource<T> extends DataSource<T> {
       Object.hash(loadmore, pageSize, index, isfinished, requesting);
 }
 
-class AsyncStreamSource<T> extends DataSource<T> {
-  final Future<Stream<List<T>>> Function(int index) loadmore;
-  @override
-  bool isfinished = false;
-  int index = 0;
-  @override
-  bool requesting = false;
-  StreamSubscription<List<T>>? _subscription;
-  AsyncStreamSource(this.loadmore);
-
-  @override
-  Future<void> requestMore() async {
-    if (requesting) return;
-    if (isfinished) return;
-    if (streamController == null) return;
-    requesting = true;
-    final generation = _generation;
-    final completer = _pending = Completer<void>();
-    final stream = await loadmore(index++);
-    // A reset() may have happened while awaiting the stream.
-    if (generation != _generation) {
-      requesting = false;
-      return;
-    }
-    _subscription = stream.listen(
-      (e) {
-        if (generation != _generation) return;
-        if (e.isEmpty) {
-          isfinished = true;
-          return;
-        }
-        streamController?.add(e.map((e) => Result.success(e)).toList());
-      },
-      onError: (Object e, Object stack) {
-        if (generation != _generation) return;
-        try {
-          fail(e, stack is StackTrace ? stack : null);
-        } finally {
-          isfinished = true;
-          requesting = false;
-          if (!completer.isCompleted) completer.complete();
-        }
-      },
-      cancelOnError: true,
-      onDone: () {
-        if (generation != _generation) return;
-        completer.complete();
-        requesting = false;
-      },
-    );
-    await completer.future;
-  }
-
-  @override
-  void reset() {
-    bumpGeneration();
-    _subscription?.cancel();
-    _subscription = null;
-    _releasePending();
-    index = 0;
-    isfinished = false;
-    requesting = false;
-    error = null;
-    errorTrace = null;
-  }
-
-  @override
-  String toString() {
-    return 'AsyncSource{loadmore: $loadmore, index: $index, isfinished: $isfinished, requesting: $requesting}';
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is AsyncSource<T> &&
-        other.loadmore == loadmore &&
-        other.index == index &&
-        other.isfinished == isfinished &&
-        other.requesting == requesting;
-  }
-
-  @override
-  int get hashCode => Object.hash(loadmore, index, isfinished, requesting);
-}
-
-class AsyncSource<T> extends DataSource<T> {
-  final Future<List<T>> Function(int index) loadmore;
-  @override
-  bool isfinished = false;
-  int index = 0;
-  @override
-  bool requesting = false;
-  AsyncSource(this.loadmore);
-
-  @override
-  Future<void> requestMore() async {
-    if (requesting) return;
-    if (isfinished) return;
-    if (streamController == null) return;
-    requesting = true;
-    final generation = _generation;
-    try {
-      final e = await loadmore(index++);
-      // A reset() may have happened while awaiting.
-      if (generation != _generation) {
-        requesting = false;
-        return;
-      }
-      if (e.isEmpty) {
-        isfinished = true;
-        requesting = false;
-        return;
-      }
-      streamController?.add(e.map((e) => Result.success(e)).toList());
-    } catch (e, stack) {
-      if (generation != _generation) {
-        requesting = false;
-        return;
-      }
-      try {
-        fail(e, stack);
-      } catch (e1) {
-        logger.e(
-          'Error putting error $e1 into stream',
-          error: e1,
-          stackTrace: stack,
-        );
-      } finally {
-        isfinished = true;
-      }
-    }
-    requesting = false;
-  }
-
-  @override
-  void reset() {
-    bumpGeneration();
-    index = 0;
-    isfinished = false;
-    requesting = false;
-    error = null;
-    errorTrace = null;
-  }
-
-  @override
-  String toString() {
-    return 'DataSource{loadmore: $loadmore, index: $index, isfinished: $isfinished, requesting: $requesting}';
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is AsyncSource<T> &&
-        other.loadmore == loadmore &&
-        other.index == index &&
-        other.isfinished == isfinished &&
-        other.requesting == requesting;
-  }
-
-  @override
-  int get hashCode => Object.hash(loadmore, index, isfinished, requesting);
-}
-
 class Page<T> {
   final List<T> items;
   final bool isLastPage;
@@ -384,11 +144,6 @@ class Page<T> {
 
 class PageAsyncSource<T> extends DataSource<T> {
   final Future<Page<T>?> Function(int index) loadmore;
-  @override
-  bool isfinished = false;
-  int index = 0;
-  @override
-  bool requesting = false;
   PageAsyncSource(this.loadmore);
 
   @override
@@ -437,16 +192,6 @@ class PageAsyncSource<T> extends DataSource<T> {
       }
     }
     requesting = false;
-  }
-
-  @override
-  void reset() {
-    bumpGeneration();
-    index = 0;
-    isfinished = false;
-    requesting = false;
-    error = null;
-    errorTrace = null;
   }
 
   @override
@@ -617,6 +362,60 @@ class SourceIndicator<T> extends StatelessWidget {
   }
 }
 
+class _EmptyResults<T> extends StatelessWidget {
+  final DataSourceController<T> controller;
+  const _EmptyResults({required this.controller});
+
+  @override
+  Widget build(BuildContext context) {
+    final sources = controller.sources;
+    final allFailed =
+        sources.isNotEmpty && sources.every((source) => source.error != null);
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(DionSpacing.lg),
+        child: Semantics(
+          liveRegion: true,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                allFailed ? 'All sources failed to load' : 'No results found',
+                style: context.textTheme.bodyLarge,
+              ),
+              if (allFailed) ...[
+                for (final source in sources)
+                  Clickable(
+                    onTap: () => showErrorPopup(
+                      context,
+                      e: source.error!,
+                      s: source.errorTrace,
+                    ),
+                    child: Text(
+                      '${source.name}: ${errorText(source.error)}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: context.theme.colorScheme.error,
+                      ),
+                    ).paddingAll(DionSpacing.xs),
+                  ),
+                DionTextbutton(
+                  onPressed: () => controller
+                    ..reset()
+                    ..requestMore(),
+                  child: const Text('Retry'),
+                ).paddingOnly(top: DionSpacing.sm),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class DynamicGrid<T> extends StatefulWidget {
   final Widget Function(BuildContext context, T item) itemBuilder;
   final Widget Function(BuildContext context, Object error, StackTrace? trace)?
@@ -742,15 +541,7 @@ class _DynamicGridState<T> extends State<DynamicGrid<T>>
                     : widget.controller.items;
                 Widget content;
                 if (widget.controller.finished && items.isEmpty) {
-                  content = Center(
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        'No results found',
-                        style: context.textTheme.bodyLarge,
-                      ),
-                    ),
-                  );
+                  content = _EmptyResults(controller: widget.controller);
                 } else if (items.isEmpty && widget.controller.loading) {
                   content = const Center(child: CircularProgressIndicator());
                 } else {
@@ -910,15 +701,7 @@ class _DynamicListState<T> extends State<DynamicList<T>>
         if (widget.header != null) SliverToBoxAdapter(child: widget.header),
         if (widget.controller.finished && items.isEmpty)
           SliverToBoxAdapter(
-            child: Center(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  'No results found',
-                  style: context.textTheme.bodyLarge,
-                ),
-              ).paddingAll(DionSpacing.lg),
-            ),
+            child: _EmptyResults(controller: widget.controller),
           )
         else if (widget.controller.items.isEmpty && widget.controller.loading)
           const SliverToBoxAdapter(
@@ -1054,15 +837,7 @@ class _DynamicListSeperatedState<T> extends State<DynamicListSeperated<T>>
     return Column(
       children: [
         if (widget.controller.finished && items.isEmpty)
-          Center(
-            child: Semantics(
-              liveRegion: true,
-              child: Text(
-                'No results found',
-                style: context.textTheme.bodyLarge,
-              ),
-            ).paddingAll(DionSpacing.lg),
-          )
+          Flexible(child: _EmptyResults(controller: widget.controller))
         else if (items.isEmpty && widget.controller.loading)
           const Center(child: CircularProgressIndicator())
         else ...[

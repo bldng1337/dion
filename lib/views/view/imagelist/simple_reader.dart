@@ -43,7 +43,6 @@ import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 final psettings = settings.readerSettings.imagelistreader;
 
@@ -142,9 +141,7 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
     if (scrollController.hasClients &&
         scrollController.offset > 0 &&
         scrollController.position.atEdge) {
-      if (epdata.finished) return;
-      epdata.finished = true;
-      widget.source.episode.save();
+      widget.source.episode.markFinished();
       return;
     }
 
@@ -236,7 +233,6 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
       callIndirectly: false,
     ).disposedBy(scope);
 
-    WakelockPlus.toggle(enable: true);
     Observer(() async {
       if (psettings.music.value) {
         await initPlayer();
@@ -277,7 +273,6 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
   @override
   void dispose() {
     widget.source.episode.save();
-    WakelockPlus.toggle(enable: false);
     super.dispose();
   }
 

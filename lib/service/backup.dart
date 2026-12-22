@@ -12,7 +12,6 @@ import 'package:dionysos/data/settings/appsettings.dart';
 import 'package:dionysos/data/settings/settings.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/periodic_service.dart';
-import 'package:dionysos/service/preference.dart';
 import 'package:dionysos/utils/file_utils.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/release_prediction.dart';
@@ -539,43 +538,16 @@ class AutoBackupJob extends SettingsPeriodicJob {
   bool get requiresNetwork => false;
 
   @override
+  Future<bool> isDue(DateTime? lastAttempt) => isAutoBackupDue();
+
+  @override
   Future<void> run(PeriodicJobContext ctx) async {
-    // WorkManager runs a newly registered periodic task immediately and may fire inside its flex window, and the app checks on its own while open, so scheduled runs only back up once the interval has really passed.
+    // WorkManager runs a newly registered periodic task immediately and may fire inside its flex window, so scheduled runs only back up once the interval has really passed.
     if (!ctx.manual && !await isAutoBackupDue()) {
       logger.i('Skipping automatic backup: latest backup is recent enough');
       return;
     }
     ctx.update('Creating backup');
     await writeBackup();
-  }
-}
-
-class BackupService {
-  static const _startupDelay = Duration(seconds: 30);
-  static const _checkInterval = Duration(hours: 1);
-
-  final _job = AutoBackupJob();
-  bool _checking = false;
-
-  static Future<void> ensureInitialized() async {
-    await locateAsync<PreferenceService>();
-    await locateAsync<Database>();
-    final service = BackupService();
-    register<BackupService>(service);
-    Timer(_startupDelay, service._runIfDue);
-    Timer.periodic(_checkInterval, (_) => service._runIfDue());
-    logger.i('Initialised BackupService!');
-  }
-
-  Future<void> _runIfDue() async {
-    if (_checking || !settings.backup.auto.enabled.value) return;
-    _checking = true;
-    try {
-      if (await isAutoBackupDue()) await _job.runAndRecord();
-    } catch (e, stack) {
-      logger.e('Automatic backup check failed', error: e, stackTrace: stack);
-    } finally {
-      _checking = false;
-    }
   }
 }

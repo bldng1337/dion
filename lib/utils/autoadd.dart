@@ -2,7 +2,7 @@ import 'package:dionysos/data/entry/entry_detailed.dart';
 import 'package:dionysos/data/entry/entry_saved.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/extension.dart';
-import 'package:dionysos/utils/log.dart';
+import 'package:dionysos/utils/extension_failure.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:rdion_runtime/rdion_runtime.dart' as rust;
 
@@ -65,18 +65,16 @@ Future<void> attachAutoAddExtensions(EntrySaved entry) async {
     try {
       await entry.extension?.refreshEntryExtension(entry, ext);
     } catch (e, stack) {
-      logger.w(
-        'Failed to refresh auto-added entry extension ${ext.id} on ${entry.id}',
-        error: e,
-        stackTrace: stack,
+      reportExtensionFailure(
+        '${ext.name} could not be applied to "${entry.title}"',
+        e,
+        stack,
       );
     }
   }
 }
 
-Future<List<EntrySaved>> _entriesWhere(
-  bool Function(EntrySaved entry) test,
-) {
+Future<List<EntrySaved>> _entriesWhere(bool Function(EntrySaved entry) test) {
   return locate<Database>().getAllEntries().where(test).toList();
 }
 
@@ -111,10 +109,10 @@ Future<int> backfillAutoAdd(Extension extension) async {
     try {
       await entry.extension?.refreshEntryExtension(entry, extension);
     } catch (e, stack) {
-      logger.w(
-        'Failed to refresh backfilled entry extension ${extension.id} on ${entry.id}',
-        error: e,
-        stackTrace: stack,
+      reportExtensionFailure(
+        '${extension.name} could not be applied to "${entry.title}"',
+        e,
+        stack,
       );
     }
     await entry.save();

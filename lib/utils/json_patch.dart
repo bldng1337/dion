@@ -18,12 +18,14 @@ List<Map<String, dynamic>> diffJson(
   return ops;
 }
 
-/// Applies [ops] to [doc] in place. Throws [StateError] when an op addresses
-/// a path that does not exist in [doc]; callers treat that as "stale patch".
+/// Returns a copy of [document] with [ops] applied. Throws [StateError] when an
+/// op addresses a path that does not exist in it; callers treat that as "stale
+/// patch".
 Map<String, dynamic> applyJsonPatch(
-  Map<String, dynamic> doc,
+  Map<String, dynamic> document,
   List<Map<String, dynamic>> ops,
 ) {
+  final doc = _deepCopy(document)! as Map<String, dynamic>;
   for (final op in ops) {
     final path = op['path'];
     if (path is! String) {

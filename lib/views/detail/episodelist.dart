@@ -145,7 +145,7 @@ class EpisodeTile extends StatelessWidget {
     return SizedBox(
       width: 40,
       height: 40,
-      child: _DownloadStatusBuilder(
+      child: DownloadStatusBuilder(
         episodepath: episodepath,
         builder: (context, snapshot) {
           return switch (snapshot.data?.status) {
@@ -230,6 +230,17 @@ class EpisodeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!disabled) return _buildTile(context, disabled: false);
+    return DownloadStatusBuilder(
+      episodepath: episodepath,
+      builder: (context, snapshot) => _buildTile(
+        context,
+        disabled: snapshot.data?.status != Status.downloaded,
+      ),
+    );
+  }
+
+  Widget _buildTile(BuildContext context, {required bool disabled}) {
     final epdata = episodepath.data;
     final isWide = !context.isCompactWindow;
     final hasCover = episodepath.episode.cover != null;
@@ -379,25 +390,26 @@ class EpisodeTile extends StatelessWidget {
   }
 }
 
-class _DownloadStatusBuilder extends StatefulWidget {
+class DownloadStatusBuilder extends StatefulWidget {
   final EpisodePath episodepath;
   final AsyncWidgetBuilder<DownloadStatus> builder;
-  const _DownloadStatusBuilder({
+  const DownloadStatusBuilder({
+    super.key,
     required this.episodepath,
     required this.builder,
   });
 
   @override
-  State<_DownloadStatusBuilder> createState() => _DownloadStatusBuilderState();
+  State<DownloadStatusBuilder> createState() => _DownloadStatusBuilderState();
 }
 
-class _DownloadStatusBuilderState extends State<_DownloadStatusBuilder> {
+class _DownloadStatusBuilderState extends State<DownloadStatusBuilder> {
   late Stream<DownloadStatus> _status = locate<DownloadService>().getStatus(
     widget.episodepath,
   );
 
   @override
-  void didUpdateWidget(_DownloadStatusBuilder oldWidget) {
+  void didUpdateWidget(DownloadStatusBuilder oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.episodepath != widget.episodepath) {
       _status = locate<DownloadService>().getStatus(widget.episodepath);

@@ -21,6 +21,7 @@ import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/dialog/edit_categories.dart';
 import 'package:dionysos/views/dialog/migrate.dart';
+import 'package:dionysos/views/dialog/remove_from_library.dart';
 import 'package:dionysos/views/settings/search_settings.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
 import 'package:dionysos/widgets/container/card.dart';
@@ -190,11 +191,13 @@ class _EntryDisplayState extends State<EntryDisplay>
           ContextMenuItem(
             label: 'Remove from Library',
             onTap: () async {
-              final saved = item as EntrySaved;
-              final detailed = await saved.toDetailed();
-              await saved.delete();
+              final removed = await confirmRemoveFromLibrary(
+                context,
+                item as EntrySaved,
+              );
+              if (removed == null) return;
               // Otherwise the card keeps offering saved-entry actions.
-              item = detailed;
+              item = removed;
               safeSetState();
             },
           ),

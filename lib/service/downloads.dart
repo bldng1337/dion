@@ -757,9 +757,7 @@ class DownloadService {
     try {
       if (!await file.exists()) return true;
       final index = jsonDecode(await file.readAsString());
-      return index is! Map ||
-          index['version'] != downloadVersion ||
-          index['finished'] != true;
+      return index is! Map || index['finished'] != true;
     } on FormatException {
       return true;
     } on FileSystemException catch (e) {
@@ -868,7 +866,21 @@ class DownloadService {
     }
   }
 
+  Future<void> _cancelDownloads(bool Function(DownloadTask task) test) async {
+    final tasks = locate<TaskManager>().root
+        .traverseBreathFirst()
+        .expand((category) => category.tasks)
+        .whereType<DownloadTask>()
+        .where(test)
+        .toList();
+    for (final task in tasks) {
+      task.dismiss();
+    }
+    await Future.wait(tasks.map((task) => task.cancel()));
+  }
+
   Future<void> deleteEpisode(EpisodePath ep) async {
+    await _cancelDownloads((task) => task.matches(ep));
     final path = _getDownloadPath(ep);
     if (!await path.exists()) {
       return;
@@ -878,6 +890,7 @@ class DownloadService {
   }
 
   Future<void> deleteExtension(Extension ext) async {
+    await _cancelDownloads((task) => task.ep.extensionid == ext.id);
     final path = locate<DirectoryProvider>().downloadspath;
     if (!await path.exists()) {
       return;
@@ -891,6 +904,11 @@ class DownloadService {
   }
 
   Future<void> deleteEntry(EntryDetailed entry) async {
+    await _cancelDownloads(
+      (task) =>
+          task.ep.extensionid == entry.boundExtensionId &&
+          task.ep.entry.id.uid == entry.id.uid,
+    );
     final path = locate<DirectoryProvider>().downloadspath;
     if (!await path.exists()) {
       return;

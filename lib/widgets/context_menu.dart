@@ -180,8 +180,8 @@ class ContextMenuState extends State<ContextMenu> with StateDisposeScopeMixin {
                   label: e.label,
                   onPressed: e.onTap != null
                       ? () async {
-                          await e.onTap!();
                           _hide();
+                          await e.onTap!();
                         }
                       : null,
                 ),

@@ -26,7 +26,6 @@ import 'package:dionysos/widgets/text_scroll.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 class InfiniteParagraphListReader extends StatefulWidget {
   final SourceSupplier supplier;
@@ -43,7 +42,6 @@ class _InfiniteParagraphListReaderState
   bool loading = true;
   @override
   void initState() {
-    WakelockPlus.toggle(enable: true);
     widget.supplier.cache.get(widget.supplier.episode).then((_) {
       if (mounted) {
         setState(() {
@@ -57,7 +55,6 @@ class _InfiniteParagraphListReaderState
   @override
   void dispose() {
     widget.supplier.episode.save();
-    WakelockPlus.toggle(enable: false);
     super.dispose();
   }
 
@@ -170,7 +167,11 @@ class _InfiniteParagraphListReaderState
                 if (value == widget.supplier.episode.episodenumber) return;
                 widget.supplier.setEpisodeByIndex(value);
               },
-              totalCount: widget.supplier.episode.entry.episodes.length,
+              totalCount:
+                  widget.supplier.episode.entry.episodes.lastIndexWhere(
+                    (episode) => episode.announced != true,
+                  ) +
+                  1,
               startIndex: widget.supplier.episode.episodenumber,
               pageFuture: (int pageIndex) async {
                 return await widget.supplier.getIndex(pageIndex);
@@ -203,7 +204,7 @@ class _InfiniteParagraphListReaderState
                             .map(
                               (e) => ReaderRenderParagraph(
                                 e,
-                                widget.supplier.episode.entry.extension!,
+                                widget.supplier.episode.entry.extension,
                                 entry: widget.supplier.episode.entry,
                               ),
                             )

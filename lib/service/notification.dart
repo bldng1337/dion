@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:dionysos/data/entry/entry_saved.dart';
+import 'package:dionysos/service/applinks.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/platform.dart';
 import 'package:dionysos/utils/service.dart';
@@ -61,6 +64,7 @@ class NotificationService {
     );
 
     if (Platform.isAndroid) {
+      await _openLaunchNotification();
       await _requestAndroidPermissions();
       await _createAndroidChannels();
     }
@@ -112,9 +116,24 @@ class NotificationService {
     );
   }
 
+  Uri? _linkOf(NotificationResponse? response) {
+    final payload = response?.payload;
+    if (payload == null || payload.isEmpty) return null;
+    return Uri.tryParse(payload);
+  }
+
+  Future<void> _openLaunchNotification() async {
+    final details = await _plugin.getNotificationAppLaunchDetails();
+    if (details == null || !details.didNotificationLaunchApp) return;
+    final link = _linkOf(details.notificationResponse);
+    if (link == null) return;
+    (await locateAsync<AppLinksService>()).pendingLink = link;
+  }
+
   void _onNotificationResponse(NotificationResponse response) {
-    // Could navigate to the specific entry detail in the future
-    logger.d('Notification tapped: ${response.payload}');
+    final link = _linkOf(response);
+    if (link == null || !has<AppLinksService>()) return;
+    unawaited(locate<AppLinksService>().handleLink(link));
   }
 
   /// Shows or updates a progress notification. Repeated calls with the same
@@ -217,7 +236,7 @@ class NotificationService {
   }
 
   Future<void> showNewEpisodes({
-    required String title,
+    required EntrySaved entry,
     required int previousCount,
     required int newCount,
     int id = 0,
@@ -227,6 +246,7 @@ class NotificationService {
       return;
     }
 
+    final title = entry.title;
     final diff = newCount - previousCount;
     final body =
         '$diff new episode${diff == 1 ? '' : 's'} available '
@@ -244,6 +264,7 @@ class NotificationService {
       title: title,
       body: body,
       notificationDetails: notificationDetails,
+      payload: AppLinksService.entryLink(entry).toString(),
     );
     logger.i('Shown notification for "$title": $body');
   }
@@ -278,6 +299,7 @@ class NotificationService {
       title: 'Library Updates',
       body: body,
       notificationDetails: notificationDetails,
+      payload: AppLinksService.libraryLink.toString(),
     );
     logger.i('Shown summary notification: $body');
   }

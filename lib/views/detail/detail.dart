@@ -60,6 +60,7 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
 
   Object? refreshError;
   StackTrace? refreshStack;
+  bool refreshing = false;
   List<int> selected = [];
   int? hovered;
   late final ScrollController _scrollController = ScrollController()
@@ -226,7 +227,7 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
     targets.map(entry.getEpisodeData).forEach(update);
     selected.clear();
     setState(() {});
-    await entry.save();
+    await entry.save(notifyExtensions: true);
   }
 
   void _select(Iterable<int> indices) {
@@ -285,6 +286,8 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
   }
 
   Future<void> refreshEntry({bool full = false}) async {
+    if (refreshing) return;
+    setState(() => refreshing = true);
     try {
       if (tok.isDisposed) {
         tok = CancelToken()..disposedBy(scope);
@@ -296,15 +299,12 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
       hovered = null;
       refreshError = null;
       refreshStack = null;
-      if (mounted) {
-        setState(() {});
-      }
     } catch (e, stack) {
       refreshError = e;
       refreshStack = stack;
-      if (mounted) {
-        setState(() {});
-      }
+    } finally {
+      refreshing = false;
+      safeSetState();
     }
   }
 
@@ -425,7 +425,9 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
           onPressed: () =>
               refreshEntry(full: HardwareKeyboard.instance.isShiftPressed),
           onLongPress: () => refreshEntry(full: true),
-          icon: const Icon(Icons.refresh, size: 18),
+          icon: refreshing
+              ? const DionProgressBar(size: 18)
+              : const Icon(Icons.refresh, size: 18),
         ),
       if (entry is EntrySaved)
         DionIconbutton(
@@ -465,26 +467,7 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
     ];
     return NavScaff(
       showNavbar: false,
-      floatingActionButton:
-          (entry is EntrySaved &&
-              (entry!.extension?.isenabled ?? false) &&
-              entry!.hasSources)
-          ? ActionButton(
-              tooltip: 'Continue',
-              onPressed: () async {
-                final saved = entry! as EntrySaved;
-                // Never continue into an episode the source has announced
-                // but not released yet.
-                final lastPlayable =
-                    saved.latestEpisode < saved.releasedEpisodes
-                    ? saved.latestEpisode
-                    : saved.releasedEpisodes - 1;
-                if (lastPlayable < 0) return;
-                EpisodePath(entry! as EntryDetailed, lastPlayable).go(context);
-              },
-              child: const Icon(Icons.play_arrow, size: 26),
-            )
-          : null,
+      floatingActionButton: _buildContinueButton(),
       child: ContextMenu(
         selectionActive: selected.isNotEmpty,
         selectionCount: selected.length,
@@ -547,6 +530,35 @@ class _DetailState extends State<Detail> with StateDisposeScopeMixin {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildContinueButton() {
+    return ListenableBuilder(
+      listenable: locate<Database>().getListenable(DBEvent.entryUpdated),
+      builder: (context, _) {
+        final entry = this.entry;
+        if (entry is! EntrySaved || !entry.hasSources) {
+          return const SizedBox.shrink();
+        }
+        // Never continue into an episode the source has announced but not released yet.
+        final episode = min(entry.latestEpisode, entry.releasedEpisodes - 1);
+        if (episode < 0) return const SizedBox.shrink();
+        final path = EpisodePath(entry, episode);
+        final button = ActionButton(
+          tooltip: 'Continue',
+          onPressed: () async => path.go(context),
+          child: const Icon(Icons.play_arrow, size: 26),
+        );
+        if (entry.extension?.isenabled ?? false) return button;
+        return DownloadStatusBuilder(
+          episodepath: path,
+          builder: (context, snapshot) =>
+              snapshot.data?.status == Status.downloaded
+              ? button
+              : const SizedBox.shrink(),
+        );
+      },
     );
   }
 

@@ -10,6 +10,7 @@ import 'package:dionysos/views/view/pdf/pdf.dart';
 import 'package:dionysos/views/view/session.dart';
 import 'package:dionysos/views/view/video/video.dart';
 import 'package:dionysos/widgets/errordisplay.dart';
+import 'package:dionysos/widgets/keep_awake.dart';
 import 'package:dionysos/widgets/progress.dart';
 import 'package:dionysos/widgets/scaffold.dart';
 import 'package:flutter/widgets.dart';
@@ -117,10 +118,12 @@ class _ViewSourceState extends State<ViewSource> with StateDisposeScopeMixin {
       );
     }
     return switch (lastsource!.source) {
-      final Source_Paragraphlist _ => const ParagraphListReader(),
-      final Source_Epub _ => const EpubReader(),
-      final Source_Pdf _ => const PdfReader(),
-      final Source_Imagelist _ => const ImageListReader(),
+      final Source_Paragraphlist _ => const KeepAwake(
+        child: ParagraphListReader(),
+      ),
+      final Source_Epub _ => const KeepAwake(child: EpubReader()),
+      final Source_Pdf _ => const KeepAwake(child: PdfReader()),
+      final Source_Imagelist _ => const KeepAwake(child: ImageListReader()),
       final Source_Video _ => const VideoPlayer(),
       final Source_Audio _ => const AudioListener(),
     };

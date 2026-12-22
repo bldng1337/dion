@@ -34,7 +34,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
 import 'package:pdfrx/pdfrx.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 class SimplePdfReader extends StatefulWidget {
   final SourcePath source;
@@ -76,23 +75,14 @@ class _SimplePdfReaderState extends State<SimplePdfReader>
   }
 
   void _markFinishedIfLast(PdfViewerController controller) {
-    final epdata = widget.source.episode.data;
-    if (!epdata.finished && controller.pageNumber == controller.pageCount) {
-      epdata.finished = true;
-      widget.source.episode.save();
+    if (controller.pageNumber == controller.pageCount) {
+      widget.source.episode.markFinished();
     }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WakelockPlus.toggle(enable: true);
   }
 
   @override
   void dispose() {
     widget.source.episode.save();
-    WakelockPlus.toggle(enable: false);
     _sourceCancel.cancel();
     unawaited(
       _sourceFile

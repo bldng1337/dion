@@ -50,7 +50,7 @@ class AppLinksService {
 
   Uri? initialLink;
 
-  Uri? _pendingLink;
+  Uri? pendingLink;
 
   final _linkController = StreamController<Uri>.broadcast();
 
@@ -59,8 +59,8 @@ class AppLinksService {
     StreamSubscription<Uri>? subscription;
     controller = StreamController<Uri>(
       onListen: () {
-        final pending = _pendingLink;
-        _pendingLink = null;
+        final pending = pendingLink;
+        pendingLink = null;
         if (pending != null) {
           controller.add(pending);
         }
@@ -92,7 +92,7 @@ class AppLinksService {
       initialLink = await _appLinks.getInitialLink();
       if (initialLink != null) {
         logger.i('Received initial link: ${_loggable(initialLink!)}');
-        _pendingLink = initialLink;
+        pendingLink = initialLink;
       }
     } catch (e, stack) {
       logger.e('Failed to get initial link', error: e, stackTrace: stack);
@@ -124,9 +124,17 @@ class AppLinksService {
     }
   }
 
+  static Uri entryLink(Entry entry) => Uri(
+    scheme: customScheme,
+    host: 'entry',
+    queryParameters: {'extension': entry.boundExtensionId, 'uid': entry.id.uid},
+  );
+
+  static final Uri libraryLink = Uri(scheme: customScheme, host: 'library');
+
   Uri? takePendingLink() {
-    final link = _pendingLink;
-    _pendingLink = null;
+    final link = pendingLink;
+    pendingLink = null;
     return link;
   }
 
@@ -135,7 +143,7 @@ class AppLinksService {
     // screen; park the link until loading replays it.
     if (!has<Database>() || !has<ExtensionService>()) {
       logger.i('App not ready; deferring deep link ${_loggable(uri)}');
-      _pendingLink = uri;
+      pendingLink = uri;
       return;
     }
     switch (uri.host) {

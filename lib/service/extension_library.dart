@@ -6,13 +6,10 @@ import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/extension.dart';
 import 'package:dionysos/service/rating.dart';
 import 'package:dionysos/utils/autoadd.dart';
+import 'package:dionysos/utils/extension_failure.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/service.dart';
 
-/// Serves the runtime's `library` module: what extensions may read and change
-/// of the library, and the rating, note and status changes they are told
-/// about. An extension only reaches entries it is bound to or attached to as
-/// entry extension; the runtime has checked its permissions before.
 class ExtensionLibraryService {
   static Future<void> ensureInitialized() async {
     register(ExtensionLibraryService());
@@ -238,11 +235,10 @@ class ExtensionLibraryService {
             attached.extensionSettings,
           );
         } catch (e, stack) {
-          logger.w(
-            'Extension ${extension.id} failed to handle $activity on '
-            '${entry.id.uid}',
-            error: e,
-            stackTrace: stack,
+          reportExtensionFailure(
+            '${extension.name} could not be updated for "${entry.title}"',
+            e,
+            stack,
           );
         }
       }

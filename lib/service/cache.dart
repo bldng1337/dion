@@ -18,7 +18,7 @@ class CacheService {
       Config(
         'imgcache',
         stalePeriod: const Duration(days: 7),
-        maxNrOfCacheObjects: 50,
+        maxNrOfCacheObjects: 500,
         repo: JsonCacheInfoRepository(
           databaseName: 'imgcache',
         ), //TODO: Save this in the database

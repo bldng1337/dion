@@ -389,6 +389,9 @@ class _MigrateConfirmDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final targetEpisodeCount = targetDetailed?.episodes.length ?? target.length;
+    final sourceEpisodeCount = source.episodes.length;
+    final losesEpisodes =
+        targetEpisodeCount != null && targetEpisodeCount < sourceEpisodeCount;
     return DionDialog(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 480),
@@ -453,6 +456,16 @@ class _MigrateConfirmDialog extends StatelessWidget {
                   icon: Icons.warning_amber_rounded,
                   color: context.theme.colorScheme.error,
                   text: 'This entry is already in your library. Its current progress will be replaced.',
+                ).paddingOnly(bottom: DionSpacing.md),
+              if (losesEpisodes)
+                _Notice(
+                  context,
+                  icon: Icons.warning_amber_rounded,
+                  color: context.theme.colorScheme.error,
+                  text:
+                      'The new source has fewer ${target.mediaType.getEpisodeNames(2).toLowerCase()} '
+                      '($targetEpisodeCount instead of $sourceEpisodeCount). '
+                      'Progress, bookmarks and notes beyond that are deleted.',
                 ).paddingOnly(bottom: DionSpacing.md),
               _Notice(
                 context,

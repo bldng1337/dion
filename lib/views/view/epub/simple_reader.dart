@@ -35,7 +35,6 @@ import 'package:epub_view/epub_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 class SimpleEpubReader extends StatefulWidget {
   final SourcePath source;
@@ -90,44 +89,34 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
     return controller;
   }
 
-  /// A finished book reopens where it was left, unless that is its end; the
-  /// first position reported after loading tells which.
   late bool _restartIfAtEnd = widget.source.episode.data.finished;
 
   void _onPositionChanged() {
     if (!mounted) return;
-    if (_restartIfAtEnd) {
-      _restartIfAtEnd = false;
-      if (_atLastChapter) {
-        _controller?.jumpTo(index: 0);
-        return;
-      }
-    }
-    SessionData.of(context)?.manager.keepSessionAlive();
-    // CFI generation walks the visible paragraph on every scroll frame;
-    // throttling keeps it to one write per second, like the other readers.
+    final manager = SessionData.of(context)?.manager;
+    manager?.keepSessionAlive();
     if (DateTime.now().difference(_lastProgressSave) <
         const Duration(seconds: 1)) {
       return;
     }
     _lastProgressSave = DateTime.now();
     final cfi = _controller?.generateEpubCfi();
-    if (cfi != null) {
-      widget.source.episode.data.progress = cfi;
+    if (cfi == null) return;
+    widget.source.episode.data.progress = cfi;
+    manager?.keepSessionAlive(saveToDb: true);
+  }
+
+  bool _onScrollMetrics(ScrollMetricsNotification notification) {
+    if (!mounted || notification.depth != 0) return false;
+    final metrics = notification.metrics;
+    final atEnd = metrics.extentAfter < 1;
+    if (_restartIfAtEnd) {
+      _restartIfAtEnd = false;
+      if (atEnd && metrics.extentBefore > 0) _controller?.jumpTo(index: 0);
+      return false;
     }
-    _markFinishedAtEnd();
-  }
-
-  bool get _atLastChapter {
-    final controller = _controller;
-    final value = controller?.currentValue;
-    if (controller == null || value == null) return false;
-    final chapterCount = controller.tableOfContents().length;
-    return chapterCount > 0 && value.chapterNumber >= chapterCount;
-  }
-
-  void _markFinishedAtEnd() {
-    if (_atLastChapter) widget.source.episode.markFinished();
+    if (atEnd) widget.source.episode.markFinished();
+    return false;
   }
 
   @override
@@ -136,7 +125,6 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
     // Registered first so the scope (which disposes LIFO) releases the
     // controller last, after the observer listening to it.
     scope.addDispose(() => _controller?.dispose());
-    WakelockPlus.toggle(enable: true);
   }
 
   @override
@@ -149,7 +137,6 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
       widget.source.episode.data.progress = cfi;
     }
     widget.source.episode.save();
-    WakelockPlus.toggle(enable: false);
     super.dispose();
   }
 
@@ -313,11 +300,14 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
                 ),
               ),
               Expanded(
-                child: EpubView(
-                  controller: controller,
-                  onExternalLinkPressed: (href) => openExternalUrl(href),
-                  onDocumentError: (error) =>
-                      logger.e('Error loading epub document', error: error),
+                child: NotificationListener<ScrollMetricsNotification>(
+                  onNotification: _onScrollMetrics,
+                  child: EpubView(
+                    controller: controller,
+                    onExternalLinkPressed: (href) => openExternalUrl(href),
+                    onDocumentError: (error) =>
+                        logger.e('Error loading epub document', error: error),
+                  ),
                 ),
               ),
             ],

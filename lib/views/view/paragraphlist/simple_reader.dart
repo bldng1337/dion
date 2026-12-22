@@ -38,7 +38,6 @@ import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
-import 'package:wakelock_plus/wakelock_plus.dart';
 
 class SimpleParagraphlistReader extends StatefulWidget {
   final SourcePath source;
@@ -67,14 +66,11 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
   int _currentIndex = 0;
 
   void onScroll() {
-    final epdata = widget.source.episode.data;
     SessionData.of(context)?.manager.keepSessionAlive();
     if (controller.hasClients &&
         controller.offset > 0 &&
         controller.position.atEdge) {
-      if (epdata.finished) return;
-      epdata.finished = true;
-      widget.source.episode.save();
+      widget.source.episode.markFinished();
       return;
     }
     if (listController.isAttached) {
@@ -244,7 +240,6 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
       _musicPlayer = null;
       await player?.dispose();
     });
-    WakelockPlus.toggle(enable: true);
     _currentIndex =
         int.tryParse(widget.source.episode.data.progress ?? '0') ?? 0;
     controller = ScrollController(onAttach: (position) => jumpToProgress())
@@ -332,7 +327,6 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
   @override
   void dispose() {
     widget.source.episode.save();
-    WakelockPlus.toggle(enable: false);
     super.dispose();
   }
 
@@ -613,7 +607,7 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
     final paragraph = ReaderWrapScreen(
       ReaderRenderParagraph(
         paragraphs[index],
-        widget.supplier.episode.entry.extension!,
+        widget.supplier.episode.entry.extension,
         entry: widget.supplier.episode.entry,
       ),
     );

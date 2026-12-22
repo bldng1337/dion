@@ -484,7 +484,37 @@ final settings = (
       ..addCollection(preferenceCollection),
     speed: Setting(1.0, const PreferenceDoubleMetaData('video.speed'))
       ..addCollection(preferenceCollection),
+    subtitles: Setting(true, const PreferenceBoolMetaData('video.subtitles'))
+      ..addCollection(preferenceCollection),
+    subtitleLanguage: Setting(
+      '',
+      const PreferenceStringMetaData('video.subtitlelanguage'),
+    )..addCollection(preferenceCollection),
     bindings: (
+      playPause: Setting(
+        <InputBinding>[const KeyBind(LogicalKeyboardKey.space)],
+        const PreferenceBindingListMetaData('video.bindings.playpause'),
+      )..addCollection(preferenceCollection),
+      seekForward: Setting(
+        <InputBinding>[const KeyBind(LogicalKeyboardKey.arrowRight)],
+        const PreferenceBindingListMetaData('video.bindings.seekforward'),
+      )..addCollection(preferenceCollection),
+      seekBackward: Setting(
+        <InputBinding>[const KeyBind(LogicalKeyboardKey.arrowLeft)],
+        const PreferenceBindingListMetaData('video.bindings.seekbackward'),
+      )..addCollection(preferenceCollection),
+      volumeUp: Setting(
+        <InputBinding>[const KeyBind(LogicalKeyboardKey.arrowUp)],
+        const PreferenceBindingListMetaData('video.bindings.volumeup'),
+      )..addCollection(preferenceCollection),
+      volumeDown: Setting(
+        <InputBinding>[const KeyBind(LogicalKeyboardKey.arrowDown)],
+        const PreferenceBindingListMetaData('video.bindings.volumedown'),
+      )..addCollection(preferenceCollection),
+      toggleFullscreen: Setting(
+        <InputBinding>[const KeyBind(LogicalKeyboardKey.keyF)],
+        const PreferenceBindingListMetaData('video.bindings.fullscreen'),
+      )..addCollection(preferenceCollection),
       nextChapter: Setting(
         <InputBinding>[const KeyBind(LogicalKeyboardKey.keyN, ctrl: true)],
         const PreferenceBindingListMetaData('video.bindings.next'),

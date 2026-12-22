@@ -26,8 +26,10 @@ class BackgroundEvaluation {
     required this.batteryLevel,
   });
 
-  bool get allowed =>
-      unmeteredRule != RuleStatus.blocked &&
+  bool get allowed => allows(requiresNetwork: true);
+
+  bool allows({required bool requiresNetwork}) =>
+      (!requiresNetwork || unmeteredRule != RuleStatus.blocked) &&
       chargingRule != RuleStatus.blocked &&
       batteryRule != RuleStatus.blocked;
 }

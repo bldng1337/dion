@@ -392,6 +392,7 @@ class EntrySaved
   double? _persistedRating;
   String? _persistedNote;
   rust.TrackStatus? _persistedTrackStatus;
+  int _persistedLatestEpisode = 0;
 
   List<EntryExtension> entryExtensions;
   List<EntryExtension> sourceExtensions;
@@ -450,6 +451,7 @@ class EntrySaved
     _persistedRating = userRating;
     _persistedNote = note;
     _persistedTrackStatus = trackStatusOf(categories);
+    _persistedLatestEpisode = latestEpisode;
   }
 
   List<rust.EntryActivity> get unpersistedActivities {
@@ -463,6 +465,8 @@ class EntrySaved
       if (note != _persistedNote) rust.EntryActivity.noteActivity(note: note),
       if (status != _persistedTrackStatus)
         rust.EntryActivity.statusActivity(status: status),
+      if (latestEpisode > _persistedLatestEpisode)
+        rust.EntryActivity.episodeActivity(progress: latestEpisode),
     ];
   }
 
@@ -643,6 +647,7 @@ class EntrySaved
       _persistedRating = fresh._persistedRating;
       _persistedNote = fresh._persistedNote;
       _persistedTrackStatus = fresh._persistedTrackStatus;
+      _persistedLatestEpisode = fresh._persistedLatestEpisode;
       locate<Database>().notifyListeners([
         if (categoriesChanged) DBEvent.entryAddedOrRemoved,
         DBEvent.entryUpdated,
@@ -670,20 +675,6 @@ class EntrySaved
       throw StateError('Row $dbId vanished during live change: $row');
     }
     return Map<String, dynamic>.from(row);
-  }
-
-  Future<void> onEntryActivity(
-    int episodeNumber, {
-    rust.CancelToken? token,
-  }) async {
-    for (final ext in entryExtensions) {
-      await ext.extension?.onEntryActivity(
-        EntryActivity.episodeActivity(progress: episodeNumber),
-        this,
-        ext.extensionSettings,
-        token: token,
-      );
-    }
   }
 
   Map<String, dynamic> toJson() {

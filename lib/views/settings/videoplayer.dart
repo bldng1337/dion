@@ -90,6 +90,42 @@ class VideoPlayerSettings extends StatelessWidget {
             subtitle: 'Keybinds & gestures',
             children: [
               SettingBindings(
+                title: 'Play / Pause',
+                description: 'Inputs that toggle playback',
+                icon: Icons.play_arrow,
+                setting: settings.videoSettings.bindings.playPause,
+              ),
+              SettingBindings(
+                title: 'Seek Forward',
+                description: 'Inputs that skip forward 5 seconds',
+                icon: Icons.fast_forward,
+                setting: settings.videoSettings.bindings.seekForward,
+              ),
+              SettingBindings(
+                title: 'Seek Backward',
+                description: 'Inputs that skip back 5 seconds',
+                icon: Icons.fast_rewind,
+                setting: settings.videoSettings.bindings.seekBackward,
+              ),
+              SettingBindings(
+                title: 'Volume Up',
+                description: 'Inputs that raise the volume',
+                icon: Icons.volume_up,
+                setting: settings.videoSettings.bindings.volumeUp,
+              ),
+              SettingBindings(
+                title: 'Volume Down',
+                description: 'Inputs that lower the volume',
+                icon: Icons.volume_down,
+                setting: settings.videoSettings.bindings.volumeDown,
+              ),
+              SettingBindings(
+                title: 'Toggle Fullscreen',
+                description: 'Inputs that enter or leave fullscreen',
+                icon: Icons.fullscreen,
+                setting: settings.videoSettings.bindings.toggleFullscreen,
+              ),
+              SettingBindings(
                 title: 'Next Chapter',
                 description: 'Inputs that advance to the next chapter',
                 icon: Icons.skip_next,

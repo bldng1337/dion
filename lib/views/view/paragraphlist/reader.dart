@@ -205,7 +205,7 @@ class ReaderSelectable extends StatelessWidget {
 
 class ReaderRenderParagraph extends StatelessWidget {
   final Paragraph text;
-  final Extension extension;
+  final Extension? extension;
 
   final EntryDetailed? entry;
   const ReaderRenderParagraph(
@@ -466,7 +466,7 @@ class ReaderRenderParagraph extends StatelessWidget {
           },
         );
       case final Paragraph_CustomUI customUi:
-        return CustomUIWidget.fromUI(ui: customUi.ui, extension: extension);
+        return _buildCustomUI(customUi.ui, extension);
       case final Paragraph_Table table:
         return Table(
           border: TableBorder.all(color: Colors.grey.shade300),
@@ -659,10 +659,14 @@ class EpisodeTitle extends StatelessWidget {
   }
 }
 
+Widget _buildCustomUI(CustomUI ui, Extension? extension) => extension == null
+    ? const SizedBox.shrink()
+    : CustomUIWidget.fromUI(ui: ui, extension: extension);
+
 InlineSpan wrapMixedContent(
   BuildContext context,
   MixedContent content,
-  Extension extension,
+  Extension? extension,
   TextStyle style, {
   EntryDetailed? entry,
 }) {
@@ -721,9 +725,7 @@ InlineSpan wrapMixedContent(
         ),
       );
     case final MixedContent_CustomUI customUi:
-      return WidgetSpan(
-        child: CustomUIWidget.fromUI(ui: customUi.ui, extension: extension),
-      );
+      return WidgetSpan(child: _buildCustomUI(customUi.ui, extension));
     case final MixedContent_Table image:
       return WidgetSpan(
         child: Table(

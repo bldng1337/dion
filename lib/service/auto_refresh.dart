@@ -135,7 +135,7 @@ class AutoRefreshJob extends SettingsPeriodicJob {
       if (updated.length == 1) {
         final r = updated.first;
         await notifService.showNewEpisodes(
-          title: r.entry.title,
+          entry: r.entry,
           previousCount: r.previousCount,
           newCount: r.entry.releasedEpisodes,
           id: r.entry.title.hashCode,
