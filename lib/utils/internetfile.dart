@@ -34,9 +34,12 @@ class InternetFile {
     Map<String, String>? headers,
     void Function(double)? onReceiveProgress,
     bool resolveEnding = false,
+    bool allowInsecureHttps = false,
   }) async {
-    final network = locate<NetworkService>();
-    final stream = await network.client.getStream(
+    final client = locate<NetworkService>().clientFor(
+      allowInsecureHttps: allowInsecureHttps,
+    );
+    final stream = await client.getStream(
       link,
       cancelToken: rhttpToken,
       onReceiveProgress: _toRhttpProgress(onReceiveProgress),
@@ -107,9 +110,12 @@ class InternetFile {
     CancelToken? rhttpToken,
     Map<String, String>? headers,
     void Function(double)? onReceiveProgress,
+    bool allowInsecureHttps = false,
   }) async {
-    final network = locate<NetworkService>();
-    final stream = await network.client.getStream(
+    final client = locate<NetworkService>().clientFor(
+      allowInsecureHttps: allowInsecureHttps,
+    );
+    final stream = await client.getStream(
       link,
       cancelToken: rhttpToken,
       onReceiveProgress: _toRhttpProgress(onReceiveProgress),
@@ -147,6 +153,7 @@ class InternetFile {
           headers: headers,
           rhttpToken: rhttpToken,
           onReceiveProgress: onReceiveProgress,
+          allowInsecureHttps: allowInsecureHttps,
         );
       }
       sink ??= await _openMediaSink(target, probe);
@@ -183,6 +190,7 @@ class InternetFile {
     CancelToken? rhttpToken,
     Map<String, String>? headers,
     void Function(double)? onReceiveProgress,
+    bool allowInsecureHttps = false,
   }) async {
     // Name the rewritten playlist explicitly: source URLs often carry no
     // or a misleading extension for manifests.
@@ -195,6 +203,7 @@ class InternetFile {
       headers: headers,
       rhttpToken: rhttpToken,
       onReceiveProgress: onReceiveProgress,
+      allowInsecureHttps: allowInsecureHttps,
     );
     return DownloadedMedia(downloaded, true);
   }
@@ -211,6 +220,7 @@ class InternetFile {
     Map<String, String>? headers,
     void Function(double)? onReceiveProgress,
     int depth = 0,
+    bool allowInsecureHttps = false,
   }) async {
     if (depth >= _maxM3u8Depth) {
       throw Exception('m3u8 playlists nested too deeply at $link');
@@ -218,8 +228,10 @@ class InternetFile {
     final dir = file.parent;
     final contentdir = dir.sub(file.filenameWithoutExtension);
     try {
-      final network = locate<NetworkService>();
-      final res = await network.client.get(
+      final client = locate<NetworkService>().clientFor(
+        allowInsecureHttps: allowInsecureHttps,
+      );
+      final res = await client.get(
         link,
         headers: headers != null ? HttpHeaders.rawMap(headers) : null,
         cancelToken: rhttpToken,
@@ -285,6 +297,7 @@ class InternetFile {
                 rhttpToken: rhttpToken,
                 onReceiveProgress: partProgress,
                 depth: depth + 1,
+                allowInsecureHttps: allowInsecureHttps,
               );
             } else {
               res = await streamToFile(
@@ -294,6 +307,7 @@ class InternetFile {
                 rhttpToken: rhttpToken,
                 onReceiveProgress: partProgress,
                 resolveEnding: true,
+                allowInsecureHttps: allowInsecureHttps,
               );
             }
             artefacts[resolved] = res;

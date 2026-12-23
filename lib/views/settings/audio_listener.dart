@@ -40,7 +40,7 @@ class AudioListenerSettings extends StatelessWidget {
               SettingToggle(
                 title: 'Allow insecure HTTPS',
                 description:
-                    'Play streams from servers with an invalid or expired '
+                    'Play and download streams from servers with an invalid or expired '
                     'HTTPS certificate. This is not recommended for security reasons.',
                 icon: Icons.lock_open,
                 setting: settings.network.allowInsecureHttps,

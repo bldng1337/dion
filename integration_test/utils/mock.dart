@@ -24,7 +24,7 @@ Future<MockNetworkService> mockNetworkService() async {
 }
 
 class MockNetworkService extends NetworkService {
-  MockNetworkService() : super(MockRhttpClient());
+  MockNetworkService() : super(MockRhttpClient(), MockRhttpClient());
 }
 
 class MockRhttpClient extends Mock implements RhttpClient {}

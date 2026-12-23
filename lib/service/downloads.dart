@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:dionysos/data/entry/entry_detailed.dart';
 import 'package:dionysos/data/entry/entry_saved.dart';
+import 'package:dionysos/data/settings/appsettings.dart';
 import 'package:dionysos/data/source.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/directoryprovider.dart';
@@ -118,6 +119,7 @@ class DownloadTask extends Task {
           InternetFile.fromURI(sub.url.url, dir, filename: 'subtitle$index'),
           headers: sub.url.header,
           rhttpToken: rhttpToken,
+          allowInsecureHttps: settings.network.allowInsecureHttps.value,
         );
         result.add({
           'filename': file.filename,
@@ -452,6 +454,7 @@ class DownloadTask extends Task {
           headers: source.url.header,
           onReceiveProgress: (current) => progress = current,
           rhttpToken: rhttpToken,
+          allowInsecureHttps: settings.network.allowInsecureHttps.value,
         );
         progress = null;
         index['type'] = media.isPlaylist ? 'm3u8' : 'video';
@@ -473,6 +476,7 @@ class DownloadTask extends Task {
           headers: source.url.header,
           onReceiveProgress: (current) => progress = current,
           rhttpToken: rhttpToken,
+          allowInsecureHttps: settings.network.allowInsecureHttps.value,
         );
         progress = null;
         index['type'] = 'audio';

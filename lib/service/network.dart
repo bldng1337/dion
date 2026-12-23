@@ -29,21 +29,33 @@ final proxyUrlInterceptor = SimpleInterceptor(
 
 class NetworkService {
   final RhttpClient client;
-  NetworkService(this.client);
+  final RhttpClient insecureClient;
+  NetworkService(this.client, this.insecureClient);
+
+  RhttpClient clientFor({required bool allowInsecureHttps}) =>
+      allowInsecureHttps ? insecureClient : client;
 
   static Future<void> ensureInitialized() async {
     await Rhttp.init();
     register<NetworkService>(
       NetworkService(
-        await RhttpClient.create(
-          settings: const ClientSettings(
-            timeoutSettings: TimeoutSettings(
-              connectTimeout: Duration(seconds: 20),
-            ),
-          ),
-          interceptors: [proxyUrlInterceptor],
-        ),
+        await _createClient(verifyCertificates: true),
+        await _createClient(verifyCertificates: false),
       ),
     );
   }
+
+  static Future<RhttpClient> _createClient({
+    required bool verifyCertificates,
+  }) => RhttpClient.create(
+    settings: ClientSettings(
+      timeoutSettings: const TimeoutSettings(
+        connectTimeout: Duration(seconds: 20),
+      ),
+      tlsSettings: verifyCertificates
+          ? null
+          : const TlsSettings(verifyCertificates: false),
+    ),
+    interceptors: [proxyUrlInterceptor],
+  );
 }
