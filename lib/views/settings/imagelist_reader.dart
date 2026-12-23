@@ -18,50 +18,9 @@ class ImageListReaderSettings extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.only(bottom: DionSpacing.xxxl),
         children: [
-          SettingTitle(
-            title: 'Display',
-            subtitle: 'Image display settings',
-            children: [
-              SettingDropdown(
-                title: 'Reader Mode',
-                description: 'How images are displayed',
-                setting: settings.readerSettings.imagelistreader.mode,
-              ),
-              SettingToggle(
-                title: 'Adaptive Width',
-                description: 'Auto-adjust width in portrait mode',
-                setting: settings.readerSettings.imagelistreader.adaptivewidth,
-              ),
-              SettingSlider(
-                title: 'Image Width',
-                description: 'Maximum width of images (%)',
-                min: 10.0,
-                max: 100.0,
-                step: 5.0,
-                setting: settings.readerSettings.imagelistreader.width,
-              ),
-            ],
-          ),
+          const ImageListDisplaySettings(),
 
-          SettingTitle(
-            title: 'Audio',
-            subtitle: 'Background music settings',
-            children: [
-              SettingToggle(
-                title: 'Background Music',
-                description: 'Play music while reading',
-                setting: settings.readerSettings.imagelistreader.music,
-              ),
-              SettingSlider(
-                title: 'Music Volume',
-                description: 'Volume level for background music',
-                min: 0.0,
-                max: 200.0,
-                step: 5.0,
-                setting: settings.readerSettings.imagelistreader.volume,
-              ).conditional(settings.readerSettings.imagelistreader.music),
-            ],
-          ),
+          const ImageListAudioSettings(),
 
           SettingTitle(
             title: 'Controls',
@@ -122,6 +81,65 @@ class ImageListReaderSettings extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class ImageListDisplaySettings extends StatelessWidget {
+  const ImageListDisplaySettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingTitle(
+      title: 'Display',
+      subtitle: 'Image display settings',
+      children: [
+        SettingDropdown(
+          title: 'Reader Mode',
+          description: 'How images are displayed',
+          setting: settings.readerSettings.imagelistreader.mode,
+        ),
+        SettingToggle(
+          title: 'Adaptive Width',
+          description: 'Auto-adjust width in portrait mode',
+          setting: settings.readerSettings.imagelistreader.adaptivewidth,
+        ),
+        SettingSlider(
+          title: 'Image Width',
+          description: 'Maximum width of images (%)',
+          min: 10.0,
+          max: 100.0,
+          step: 5.0,
+          setting: settings.readerSettings.imagelistreader.width,
+        ),
+      ],
+    );
+  }
+}
+
+class ImageListAudioSettings extends StatelessWidget {
+  const ImageListAudioSettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingTitle(
+      title: 'Audio',
+      subtitle: 'Background music settings',
+      children: [
+        SettingToggle(
+          title: 'Background Music',
+          description: 'Play music while reading',
+          setting: settings.readerSettings.imagelistreader.music,
+        ),
+        SettingSlider(
+          title: 'Music Volume',
+          description: 'Volume level for background music',
+          min: 0.0,
+          max: 200.0,
+          step: 5.0,
+          setting: settings.readerSettings.imagelistreader.volume,
+        ).conditional(settings.readerSettings.imagelistreader.music),
+      ],
     );
   }
 }

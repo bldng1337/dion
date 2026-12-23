@@ -21,26 +21,24 @@ import 'package:dionysos/service/network.dart';
 import 'package:dionysos/service/player.dart';
 import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/observer.dart';
-import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/note/note_editor.dart';
+import 'package:dionysos/views/settings/imagelist_reader.dart';
+import 'package:dionysos/views/view/reader/reader_contents.dart';
+import 'package:dionysos/views/view/reader/reader_frame.dart';
+import 'package:dionysos/views/view/reader/reader_position.dart';
+import 'package:dionysos/views/view/reader/sound_indicator.dart';
 import 'package:dionysos/views/view/session.dart';
 import 'package:dionysos/widgets/binding_dispatcher.dart';
-import 'package:dionysos/widgets/buttons/iconbutton.dart';
 import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/context_menu.dart';
 import 'package:dionysos/widgets/image.dart';
-import 'package:dionysos/widgets/progress.dart';
-import 'package:dionysos/widgets/scaffold.dart';
-import 'package:dionysos/widgets/text_scroll.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart'
-    show Colors, Icons, ScaffoldMessenger, SliverAppBar, SnackBar;
+import 'package:flutter/material.dart' show ScaffoldMessenger, SnackBar;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
-import 'package:go_router/go_router.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 
@@ -69,6 +67,17 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
   bool _ctrlIsPressed = false;
   int _currentIndex = 0;
   Map<int, Future<void>> loadingMap = {};
+  late final _position = ValueNotifier<ReaderPosition>(unknownReaderPosition)
+    ..disposedBy(scope);
+
+  void _updatePosition() {
+    final fraction = scrollFraction(scrollController);
+    if (fraction == null || !listController.isAttached) return;
+    final count = widget.sourcedata.links.length;
+    final first = listController.visibleRange?.$1 ?? _currentIndex;
+    final page = fraction == 1 ? count : first + 1;
+    _position.value = (fraction: fraction, label: '$page / $count');
+  }
 
   void play() {
     if (player == null) return;
@@ -98,9 +107,9 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
   }
 
   Future<void> initPlayer() async {
-    if (player != null) return;
+    if (this.player != null) return;
     if (widget.sourcedata.audio?.isEmpty ?? true) return;
-    player = Player(
+    final player = this.player = Player(
       configuration: const PlayerConfiguration(
         title: 'dion',
         logLevel: kDebugMode ? MPVLogLevel.debug : MPVLogLevel.info,
@@ -108,7 +117,7 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
     );
     final handler = await AudioPlayerHandler.create(
       widget.supplier,
-      player!,
+      player,
       gonext: () {
         if (mounted) {
           widget.source.episode.goNext(widget.supplier);
@@ -120,18 +129,13 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
         }
       },
     );
-    if (!mounted) {
-      // The reader was closed while the handler was created; dispose the
-      // handler (detaching its source listener) and the player instead of
-      // registering them (disposedBy would throw on the disposed scope).
+    if (this.player != player) {
       await handler.dispose();
-      await player!.dispose();
-      player = null;
       return;
     }
     locate<PlayerService>().setSession(handler..disposedBy(scope));
-    player!.setPlaylistMode(PlaylistMode.loop);
-    player!.setVolume(psettings.volume.value);
+    player.setPlaylistMode(PlaylistMode.loop);
+    player.setVolume(psettings.volume.value);
     play();
   }
 
@@ -232,6 +236,7 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
       callOnInit: false,
       callIndirectly: false,
     ).disposedBy(scope);
+    Observer(_updatePosition, scrollController).disposedBy(scope);
 
     Observer(() async {
       if (psettings.music.value) {
@@ -349,178 +354,93 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
 
   @override
   Widget build(BuildContext context) {
-    final epdata = widget.source.episode.data;
     final images = widget.sourcedata.links;
-    return NavScaff(
-      showNavbar: false,
-      child: BindingDispatcher(
-        actions: [
-          BindingAction(
-            setting:
-                settings.readerSettings.imagelistreader.bindings.nextChapter,
-            onTrigger: _nextChapter,
-          ),
-          BindingAction(
-            setting:
-                settings.readerSettings.imagelistreader.bindings.prevChapter,
-            onTrigger: _prevChapter,
-          ),
-          BindingAction(
-            setting:
-                settings.readerSettings.imagelistreader.bindings.toggleBookmark,
-            onTrigger: _toggleBookmark,
-          ),
-          BindingAction(
-            setting: settings.readerSettings.imagelistreader.bindings.openNote,
-            onTrigger: () => _openNote(),
-          ),
-          BindingAction(
-            setting: settings.readerSettings.imagelistreader.bindings.jumpDown,
-            onTrigger: _jumpDown,
-          ),
-          BindingAction(
-            setting: settings.readerSettings.imagelistreader.bindings.jumpUp,
-            onTrigger: _jumpUp,
-          ),
-        ],
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(),
-          child: InteractiveViewer(
-            minScale: 0.1,
-            maxScale: 10,
-            panAxis: PanAxis.horizontal,
-            scaleEnabled: _ctrlIsPressed,
-            trackpadScrollCausesScale: _ctrlIsPressed,
-            child: CustomScrollView(
-              controller: scrollController,
-              physics: _ctrlIsPressed
-                  ? const NeverScrollableScrollPhysics()
-                  : const ClampingScrollPhysics(),
-              slivers: [
-                SliverAppBar(
-                  floating: true,
-                  title: DionTextScroll(widget.source.name),
-                  actions: [
-                    if (player != null)
-                      StreamBuilder(
-                        stream: player!.stream.playing,
-                        builder: (context, snapshot) => Stack(
-                          alignment: Alignment.center,
-                          fit: StackFit.passthrough,
-                          children: [
-                            DionIconbutton(
-                              tooltip: (snapshot.data ?? false)
-                                  ? 'Pause'
-                                  : 'Play',
-                              icon: Icon(
-                                (snapshot.data ?? false)
-                                    ? Icons.pause
-                                    : Icons.play_arrow,
-                              ),
-                              onPressed: () async {
-                                if (player!.state.playing) {
-                                  await player!.pause();
-                                } else {
-                                  await player!.play();
-                                }
-                              },
-                            ),
-                            Positioned(
-                              bottom: 0,
-                              child: StreamBuilder(
-                                stream: player!.stream.position,
-                                builder: (context, snapshot) {
-                                  final position =
-                                      snapshot.data ?? Duration.zero;
-                                  final total = player!.state.duration;
-                                  if (total == Duration.zero) {
-                                    return const SizedBox.shrink();
-                                  }
-                                  return SizedBox(
-                                    width: DionSpacing.xl,
-                                    height: 2,
-                                    child: DionProgressBar(
-                                      type: DionProgressType.linear,
-                                      value: position.inMilliseconds.toDouble(),
-                                      max: total.inMilliseconds.toDouble(),
-                                      color: Colors.white,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    DionIconbutton(
-                      tooltip: epdata.bookmark
-                          ? 'Remove Bookmark'
-                          : 'Add Bookmark',
-                      icon: Icon(
-                        epdata.bookmark
-                            ? Icons.bookmark
-                            : Icons.bookmark_border,
-                      ),
-                      onPressed: () async {
-                        epdata.bookmark = !epdata.bookmark;
-                        await widget.source.episode.save();
-                        if (mounted) {
-                          setState(() {});
-                        }
-                      },
-                    ),
-                    if (widget.source.episode.entry is EntrySaved)
-                      DionIconbutton(
-                        tooltip: 'Chapter Note',
-                        icon: Icon(
-                          epdata.note == null
-                              ? Icons.sticky_note_2_outlined
-                              : Icons.sticky_note_2,
-                        ),
-                        onPressed: _openNote,
-                      ),
-                    DionIconbutton(
-                      tooltip: 'Open in Browser',
-                      icon: const Icon(Icons.open_in_browser),
-                      onPressed: () =>
-                          openExternalUrl(widget.source.episode.episode.url),
-                    ),
-                    DionIconbutton(
-                      tooltip: 'Settings',
-                      icon: const Icon(Icons.settings),
-                      onPressed: () =>
-                          context.push('/settings/imagelistreader'),
-                    ),
-                  ],
-                ),
-                if (widget.source.episode.hasprev)
-                  SliverToBoxAdapter(
-                    child: DionTextbutton(
-                      child: const Text('Previous')
-                          .paddingSymmetric(vertical: DionSpacing.lg),
-                      onPressed: () =>
-                          widget.source.episode.goPrev(widget.supplier),
-                    ),
+    final episode = widget.source.episode;
+    final player = this.player;
+    return BindingDispatcher(
+      actions: [
+        BindingAction(
+          setting: settings.readerSettings.imagelistreader.bindings.nextChapter,
+          onTrigger: _nextChapter,
+        ),
+        BindingAction(
+          setting: settings.readerSettings.imagelistreader.bindings.prevChapter,
+          onTrigger: _prevChapter,
+        ),
+        BindingAction(
+          setting:
+              settings.readerSettings.imagelistreader.bindings.toggleBookmark,
+          onTrigger: _toggleBookmark,
+        ),
+        BindingAction(
+          setting: settings.readerSettings.imagelistreader.bindings.openNote,
+          onTrigger: () => _openNote(),
+        ),
+        BindingAction(
+          setting: settings.readerSettings.imagelistreader.bindings.jumpDown,
+          onTrigger: _jumpDown,
+        ),
+        BindingAction(
+          setting: settings.readerSettings.imagelistreader.bindings.jumpUp,
+          onTrigger: _jumpUp,
+        ),
+      ],
+      child: ReaderFrame(
+        episode: episode,
+        position: _position,
+        settingsPath: '/settings/imagelistreader',
+        onToggleBookmark: _toggleBookmark,
+        onOpenNote: _openNote,
+        contents: (context, close) => ReaderContents(
+          items: episodeContents(episode, widget.supplier.jumpToEpisode),
+          onSelected: close,
+        ),
+        display: const [ImageListDisplaySettings()],
+        sound: widget.sourcedata.audio?.isNotEmpty ?? false
+            ? const [ImageListAudioSettings()]
+            : null,
+        soundIndicator: player == null
+            ? null
+            : (openSound) =>
+                  MusicIndicator(player: player, onPressed: openSound),
+        child: InteractiveViewer(
+          minScale: 0.1,
+          maxScale: 10,
+          panAxis: PanAxis.horizontal,
+          scaleEnabled: _ctrlIsPressed,
+          trackpadScrollCausesScale: _ctrlIsPressed,
+          child: CustomScrollView(
+            controller: scrollController,
+            physics: _ctrlIsPressed
+                ? const NeverScrollableScrollPhysics()
+                : const ClampingScrollPhysics(),
+            slivers: [
+              if (episode.hasprev)
+                SliverToBoxAdapter(
+                  child: DionTextbutton(
+                    onPressed: _prevChapter,
+                    child: const Text('Previous')
+                        .paddingSymmetric(vertical: DionSpacing.lg),
                   ),
-                SuperSliverList.builder(
-                  layoutKeptAliveChildren: true,
-                  delayPopulatingCacheArea: false,
-                  listController: listController,
-                  itemBuilder: (context, index) =>
-                      wrapScreen(context, makeImage(context, images[index])),
-                  itemCount: images.length,
                 ),
-                if (widget.source.episode.hasnext)
-                  SliverToBoxAdapter(
-                    child: DionTextbutton(
-                      child: const Text('Next')
-                          .paddingSymmetric(vertical: DionSpacing.lg),
-                      onPressed: () =>
-                          widget.source.episode.goNext(widget.supplier),
-                    ),
+              SuperSliverList.builder(
+                layoutKeptAliveChildren: true,
+                delayPopulatingCacheArea: false,
+                listController: listController,
+                itemBuilder: (context, index) =>
+                    wrapScreen(context, makeImage(context, images[index])),
+                itemCount: images.length,
+              ),
+              if (episode.hasnext)
+                SliverToBoxAdapter(
+                  child: DionTextbutton(
+                    onPressed: _nextChapter,
+                    child: const Text('Next')
+                        .paddingSymmetric(vertical: DionSpacing.lg),
                   ),
-              ],
-            ),
+                ),
+              const ReaderEndInset(),
+            ],
           ),
         ),
       ),

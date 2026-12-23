@@ -213,9 +213,11 @@ Future<T?> showDionDrawer<T>({
   required WidgetBuilder builder,
   Widget? title,
   Widget? trailing,
+  Color? barrierColor,
 }) {
   return showModalBottomSheet<T>(
     context: context,
+    barrierColor: barrierColor,
     isScrollControlled: true,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: 640),

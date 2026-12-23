@@ -128,6 +128,12 @@ class _BindingDispatcherState extends State<BindingDispatcher>
     return false;
   }
 
+  bool get _hasDoubleTap => widget.actions.any(
+    (action) => action.setting.value.whereType<TapGesture>().any(
+      (binding) => binding.count == 2,
+    ),
+  );
+
   void _onDragStart(DragStartDetails details) {
     final box = _gestureKey.currentContext?.findRenderObject() as RenderBox?;
     _size = box?.size ?? Size.zero;
@@ -217,9 +223,13 @@ class _BindingDispatcherState extends State<BindingDispatcher>
               _triggerGesture(TapGesture(1, zone: _zoneOf(_tapDownLocal)));
               _tapDownLocal = null;
             },
-            onDoubleTapDown: (d) => _downLocal = d.localPosition,
-            onDoubleTap: () =>
-                _triggerGesture(TapGesture(2, zone: _zoneOf(_downLocal))),
+            onDoubleTapDown: _hasDoubleTap
+                ? (d) => _downLocal = d.localPosition
+                : null,
+            onDoubleTap: _hasDoubleTap
+                ? () =>
+                      _triggerGesture(TapGesture(2, zone: _zoneOf(_downLocal)))
+                : null,
             onLongPressStart: (d) => _downLocal = d.localPosition,
             onLongPress: () =>
                 _triggerGesture(LongPressGesture(zone: _zoneOf(_downLocal))),

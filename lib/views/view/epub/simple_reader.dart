@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:dionysos/data/entry/entry_saved.dart';
 import 'package:dionysos/data/settings/appsettings.dart';
 import 'package:dionysos/data/source.dart';
 import 'package:dionysos/service/extension.dart'
@@ -16,25 +15,25 @@ import 'package:dionysos/service/extension.dart'
         TextStyle,
         WrapAlignment;
 import 'package:dionysos/utils/async.dart';
-import 'package:dionysos/utils/design_tokens.dart';
 import 'package:dionysos/utils/file_utils.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/views/note/note_editor.dart';
+import 'package:dionysos/views/view/reader/reader_contents.dart';
+import 'package:dionysos/views/view/reader/reader_frame.dart';
+import 'package:dionysos/views/view/reader/reader_position.dart';
 import 'package:dionysos/views/view/session.dart';
 import 'package:dionysos/views/view/source_file.dart';
 import 'package:dionysos/widgets/binding_dispatcher.dart';
-import 'package:dionysos/widgets/buttons/iconbutton.dart';
-import 'package:dionysos/widgets/drawer.dart';
 import 'package:dionysos/widgets/errordisplay.dart';
 import 'package:dionysos/widgets/progress.dart';
 import 'package:dionysos/widgets/scaffold.dart';
-import 'package:dionysos/widgets/text_scroll.dart';
+import 'package:dionysos/widgets/settings/setting_slider.dart';
+import 'package:dionysos/widgets/settings/setting_title.dart';
 import 'package:epub_view/epub_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
-import 'package:go_router/go_router.dart';
 
 class SimpleEpubReader extends StatefulWidget {
   final SourcePath source;
@@ -91,8 +90,28 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
 
   late bool _restartIfAtEnd = widget.source.episode.data.finished;
 
+  static const _defaultBuilders = EpubViewBuilders<DefaultBuilderOptions>(
+    options: DefaultBuilderOptions(),
+  );
+
+  final _scrollPosition = ValueNotifier<ReaderPosition>(unknownReaderPosition);
+  int _paragraphCount = 0;
+
+  void _updatePosition() {
+    final position = _controller?.currentValueListenable.value?.position;
+    if (position == null || _paragraphCount == 0) return;
+    final height = position.itemTrailingEdge - position.itemLeadingEdge;
+    final read = height <= 0
+        ? 0.0
+        : (-position.itemLeadingEdge / height).clamp(0.0, 1.0);
+    _scrollPosition.value = percentPosition(
+      ((position.index + read) / _paragraphCount).clamp(0.0, 1.0),
+    );
+  }
+
   void _onPositionChanged() {
     if (!mounted) return;
+    _updatePosition();
     final manager = SessionData.of(context)?.manager;
     manager?.keepSessionAlive();
     if (DateTime.now().difference(_lastProgressSave) <
@@ -115,7 +134,10 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
       if (atEnd && metrics.extentBefore > 0) _controller?.jumpTo(index: 0);
       return false;
     }
-    if (atEnd) widget.source.episode.markFinished();
+    if (atEnd) {
+      _scrollPosition.value = percentPosition(1);
+      widget.source.episode.markFinished();
+    }
     return false;
   }
 
@@ -125,6 +147,7 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
     // Registered first so the scope (which disposes LIFO) releases the
     // controller last, after the observer listening to it.
     scope.addDispose(() => _controller?.dispose());
+    _scrollPosition.disposedBy(scope);
   }
 
   @override
@@ -156,65 +179,87 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
     }
   }
 
-  void _showTableOfContents() {
-    final controller = _controller;
-    if (controller == null) return;
-    showDionPanel(
-      context: context,
-      builder: (dialogContext) {
-        return ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420, maxHeight: 560),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  DionSpacing.lg,
-                  DionSpacing.lg,
-                  DionSpacing.sm,
-                  DionSpacing.md,
+  Widget _buildContents(EpubController controller, VoidCallback? close) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        controller.tableOfContentsListenable,
+        controller.currentValueListenable,
+      ]),
+      builder: (context, _) {
+        final chapters = controller.tableOfContentsListenable.value;
+        final index = controller.currentValue?.position.index ?? 0;
+        final current = chapters.lastIndexWhere(
+          (chapter) => chapter.startIndex <= index,
+        );
+        return ReaderContents(
+          onSelected: close,
+          items: documentContents(
+            [
+              for (final (i, chapter) in chapters.indexed)
+                ReaderContentsItem(
+                  title: chapter.title?.trim() ?? '',
+                  depth: chapter.type == 'subchapter' ? 1 : 0,
+                  current: i == current,
+                  onTap: () => controller.scrollTo(index: chapter.startIndex),
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Table of Contents',
-                        style: DionTypography.titleMedium(context.textPrimary),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 20),
-                      tooltip: 'Close',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => Navigator.of(dialogContext).pop(),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              Flexible(
-                child: EpubViewTableOfContents(
-                  controller: controller,
-                  itemBuilder: (context, index, chapter, itemCount) {
-                    return ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: DionSpacing.lg,
-                      ),
-                      title: Text(
-                        chapter.title?.trim() ?? '',
-                        style: DionTypography.bodyMedium(context.textPrimary),
-                      ),
-                      onTap: () {
-                        controller.scrollTo(index: chapter.startIndex);
-                        Navigator.of(dialogContext).pop();
-                      },
-                    );
-                  },
-                ),
-              ),
             ],
+            widget.source.episode,
+            widget.supplier.jumpToEpisode,
           ),
+        );
+      },
+    );
+  }
+
+  Widget _buildBook(EpubController controller) {
+    final text = settings.readerSettings.epubreader.text;
+    return ListenableBuilder(
+      listenable: Listenable.merge([text.size, text.linespacing]),
+      builder: (context, _) {
+        final bottomInset = MediaQuery.paddingOf(context).bottom;
+        return EpubView(
+          controller: controller,
+          builders: EpubViewBuilders<DefaultBuilderOptions>(
+            options: DefaultBuilderOptions(
+              textStyle: TextStyle(
+                fontSize: text.size.value.toDouble(),
+                height: text.linespacing.value,
+              ),
+            ),
+            chapterBuilder:
+                (
+                  context,
+                  builders,
+                  document,
+                  chapters,
+                  paragraphs,
+                  index,
+                  chapterIndex,
+                  paragraphIndex,
+                  onExternalLinkPressed,
+                ) {
+                  _paragraphCount = paragraphs.length;
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      bottom: index == paragraphs.length - 1 ? bottomInset : 0,
+                    ),
+                    child: _defaultBuilders.chapterBuilder(
+                      context,
+                      builders,
+                      document,
+                      chapters,
+                      paragraphs,
+                      index,
+                      chapterIndex,
+                      paragraphIndex,
+                      onExternalLinkPressed,
+                    ),
+                  );
+                },
+          ),
+          onExternalLinkPressed: (href) => openExternalUrl(href),
+          onDocumentError: (error) =>
+              logger.e('Error loading epub document', error: error),
         );
       },
     );
@@ -222,98 +267,69 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
 
   @override
   Widget build(BuildContext context) {
-    final epdata = widget.source.episode.data;
-    return NavScaff(
-      showNavbar: false,
-      child: LoadingBuilder(
-        future: _loader,
-        loading: (context) => const Center(child: DionProgressBar()),
-        error: (context, error, stackTrace) {
-          logger.e(
-            'Error loading epub source',
-            error: error,
-            stackTrace: stackTrace,
-          );
-          return ErrorDisplay(
+    return LoadingBuilder(
+      future: _loader,
+      loading: (context) => const NavScaff(
+        title: Text('Loading...'),
+        child: Center(child: DionProgressBar()),
+      ),
+      error: (context, error, stackTrace) {
+        logger.e(
+          'Error loading epub source',
+          error: error,
+          stackTrace: stackTrace,
+        );
+        return NavScaff(
+          title: const Text('Error'),
+          child: ErrorDisplay(
             e: error,
             s: stackTrace,
             message: 'Error loading epub source',
-          );
-        },
-        builder: (context, controller) => BindingDispatcher(
-          actions: [
-            BindingAction(
-              setting: settings.readerSettings.epubreader.bindings.openNote,
-              onTrigger: () => _openNote(),
-            ),
-          ],
-          // A column, not an overlay: the opaque bar would hide the top
-          // of the document.
-          child: Column(
-            children: [
-              SafeArea(
-                bottom: false,
-                child: AppBar(
-                  primary: false,
-                  title: DionTextScroll(widget.source.name),
-                  leading: DionIconbutton(
-                    tooltip: 'Back',
-                    icon: const Icon(Icons.arrow_back),
-                    onPressed: () {
-                      context.pop();
-                    },
-                  ),
-                  actions: [
-                    DionIconbutton(
-                      tooltip: 'Table of Contents',
-                      icon: const Icon(Icons.toc),
-                      onPressed: _showTableOfContents,
-                    ),
-                    DionIconbutton(
-                      tooltip: epdata.bookmark
-                          ? 'Remove Bookmark'
-                          : 'Add Bookmark',
-                      icon: Icon(
-                        epdata.bookmark
-                            ? Icons.bookmark
-                            : Icons.bookmark_border,
-                      ),
-                      onPressed: _toggleBookmark,
-                    ),
-                    if (widget.source.episode.entry is EntrySaved)
-                      DionIconbutton(
-                        tooltip: 'Chapter Note',
-                        icon: Icon(
-                          epdata.note == null
-                              ? Icons.sticky_note_2_outlined
-                              : Icons.sticky_note_2,
-                        ),
-                        onPressed: _openNote,
-                      ),
-                    DionIconbutton(
-                      tooltip: 'Open in Browser',
-                      icon: const Icon(Icons.open_in_browser),
-                      onPressed: () =>
-                          openExternalUrl(widget.source.episode.episode.url),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: NotificationListener<ScrollMetricsNotification>(
-                  onNotification: _onScrollMetrics,
-                  child: EpubView(
-                    controller: controller,
-                    onExternalLinkPressed: (href) => openExternalUrl(href),
-                    onDocumentError: (error) =>
-                        logger.e('Error loading epub document', error: error),
-                  ),
-                ),
-              ),
-            ],
+          ),
+        );
+      },
+      builder: (context, controller) => BindingDispatcher(
+        actions: [
+          BindingAction(
+            setting: settings.readerSettings.epubreader.bindings.openNote,
+            onTrigger: () => _openNote(),
+          ),
+        ],
+        child: ReaderFrame(
+          episode: widget.source.episode,
+          onToggleBookmark: _toggleBookmark,
+          onOpenNote: _openNote,
+          position: _scrollPosition,
+          contents: (context, close) => _buildContents(controller, close),
+          display: const [EpubTextSettings()],
+          child: NotificationListener<ScrollMetricsNotification>(
+            onNotification: _onScrollMetrics,
+            child: _buildBook(controller),
           ),
         ),
       ),
+    );
+  }
+}
+
+class EpubTextSettings extends StatelessWidget {
+  const EpubTextSettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final text = settings.readerSettings.epubreader.text;
+    return SettingTitle(
+      title: 'Text',
+      children: [
+        SettingSlider(title: 'Text Size', min: 10, max: 40, setting: text.size),
+        SettingSlider(
+          title: 'Line Spacing',
+          min: 1.0,
+          max: 3.0,
+          step: 0.25,
+          setting: text.linespacing,
+        ),
+      ],
     );
   }
 }

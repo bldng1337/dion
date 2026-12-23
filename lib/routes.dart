@@ -30,6 +30,7 @@ import 'package:dionysos/views/settings/imagelist_reader.dart';
 import 'package:dionysos/views/settings/library.dart';
 import 'package:dionysos/views/settings/paragraph_reader.dart';
 import 'package:dionysos/views/settings/periodic_jobs.dart';
+import 'package:dionysos/views/settings/reader_dock.dart';
 import 'package:dionysos/views/settings/settings.dart';
 import 'package:dionysos/views/settings/storage.dart';
 import 'package:dionysos/views/settings/sync.dart';
@@ -307,6 +308,15 @@ GoRouter getRoutes({String initialLocation = '/'}) => GoRouter(
             state,
             const ParagraphReaderSettings(),
             title: 'Paragraph Reader Settings',
+          ),
+        ),
+        GoRoute(
+          path: '/readerdock',
+          pageBuilder: (context, state) => getTransition(
+            context,
+            state,
+            const ReaderDockSettingsPage(),
+            title: 'Reader Dock Settings',
           ),
         ),
         GoRoute(

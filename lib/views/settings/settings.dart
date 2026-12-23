@@ -174,6 +174,12 @@ class Settings extends StatelessWidget {
             title: 'Readers',
             items: [
               SettingNav(
+                title: 'Reader Dock',
+                subtitle: 'Clock, session time and progress while reading',
+                icon: Icons.video_label_outlined,
+                path: '/settings/readerdock',
+              ),
+              SettingNav(
                 title: 'Paragraph Reader',
                 subtitle: 'Text formatting, fonts, and reading options',
                 icon: Icons.article_outlined,

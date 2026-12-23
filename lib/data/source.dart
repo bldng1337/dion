@@ -154,6 +154,13 @@ class SourceSupplier with ChangeNotifier implements Disposable {
     episode = EpisodePath(entry, index);
   }
 
+  void jumpToEpisode(int index) {
+    final entry = episode.entry;
+    RangeError.checkValidIndex(index, entry.episodes, 'index');
+    episode.save();
+    episode = EpisodePath(entry, index);
+  }
+
   Future<SourcePath> _loadSource(EpisodePath eppath) async {
     final download = locate<DownloadService>();
     final dowloadStatus = await download.getCurrentStatus(eppath); //Do we really want to wait for the download to finish? In case it is large the user could still stream it while downloading but that would stress the server more

@@ -68,32 +68,7 @@ class ParagraphReaderSettings extends StatelessWidget {
           ).conditional(settings.readerSettings.paragraphreader.title),
 
           // Text Settings Section
-          SettingTitle(
-            title: 'Typography',
-            subtitle: 'Font and text formatting options',
-            children: [
-              SettingFont(
-                title: 'Font',
-                description: 'The font used for reading',
-                setting: settings.readerSettings.paragraphreader.font,
-              ),
-              SettingSlider(
-                title: 'Text Size',
-                description: 'Size of the body text',
-                min: 10,
-                max: 30,
-                setting: settings.readerSettings.paragraphreader.text.size,
-              ),
-              SettingSlider(
-                title: 'Text Weight',
-                description: 'Thickness of the text',
-                min: 0.1,
-                max: 1.0,
-                step: 0.1,
-                setting: settings.readerSettings.paragraphreader.text.weight,
-              ),
-            ],
-          ),
+          const ParagraphTypographySettings(),
 
           // Text Replacement Section
           SettingTitle(
@@ -107,47 +82,7 @@ class ParagraphReaderSettings extends StatelessWidget {
           ),
 
           // Layout Settings Section
-          SettingTitle(
-            title: 'Layout',
-            subtitle: 'Spacing and width settings',
-            children: [
-              SettingToggle(
-                title: 'Adaptive Width',
-                description: 'Auto-adjust line width in portrait mode',
-                setting:
-                    settings.readerSettings.paragraphreader.text.adaptivewidth,
-              ),
-              SettingSlider(
-                title: 'Line Width',
-                description: 'Maximum width of text lines (%)',
-                min: 10.0,
-                max: 100.0,
-                step: 5.0,
-                setting: settings.readerSettings.paragraphreader.text.linewidth,
-              ),
-              SettingSlider(
-                title: 'Line Spacing',
-                description: 'Space between lines of text',
-                min: 1.0,
-                max: 10.0,
-                step: 0.5,
-                setting:
-                    settings.readerSettings.paragraphreader.text.linespacing,
-              ),
-              SettingSlider(
-                title: 'Paragraph Spacing',
-                description: 'Space between paragraphs',
-                min: 1.0,
-                max: 10.0,
-                step: 0.5,
-                setting: settings
-                    .readerSettings
-                    .paragraphreader
-                    .text
-                    .paragraphspacing,
-              ),
-            ],
-          ),
+          const ParagraphLayoutSettings(),
 
           // Interaction Settings Section
           SettingTitle(
@@ -285,59 +220,9 @@ class ParagraphReaderSettings extends StatelessWidget {
             ],
           ).conditional(settings.readerSettings.paragraphreader.text.bionic),
 
-          SettingTitle(
-            title: 'Audio',
-            subtitle: 'Background narration audio provided by the source',
-            children: [
-              SettingToggle(
-                title: 'Background Audio',
-                description: 'Play the chapter audio while reading',
-                setting: settings.readerSettings.paragraphreader.music,
-              ),
-              SettingSlider(
-                title: 'Audio Volume',
-                description: 'Volume level for background audio',
-                min: 0.0,
-                max: 200.0,
-                step: 5.0,
-                setting: settings.readerSettings.paragraphreader.volume,
-              ).conditional(settings.readerSettings.paragraphreader.music),
-            ],
-          ),
+          const ParagraphAudioSettings(),
 
-          SettingTitle(
-            title: 'Text to Speech',
-            subtitle: 'Voice playback preferences',
-            children: [
-              _TtsLanguageSetting(
-                setting: settings.readerSettings.paragraphreader.tts.language,
-              ),
-              SettingSlider(
-                title: 'Speech Rate',
-                description: 'How fast the voice speaks',
-                min: 0.1,
-                max: 1.0,
-                step: 0.05,
-                setting: settings.readerSettings.paragraphreader.tts.rate,
-              ),
-              SettingSlider(
-                title: 'Pitch',
-                description: 'Voice tone and height',
-                min: 0.5,
-                max: 2.0,
-                step: 0.1,
-                setting: settings.readerSettings.paragraphreader.tts.pitch,
-              ),
-              SettingSlider(
-                title: 'Volume',
-                description: 'Voice volume level',
-                min: 0.0,
-                max: 2.0,
-                step: 0.05,
-                setting: settings.readerSettings.paragraphreader.tts.volume,
-              ),
-            ],
-          ),
+          const ParagraphSpeechSettings(),
 
           // Text Regularisation Section
           SettingTitle(
@@ -382,6 +267,152 @@ class ParagraphReaderSettings extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class ParagraphTypographySettings extends StatelessWidget {
+  const ParagraphTypographySettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingTitle(
+      title: 'Typography',
+      subtitle: 'Font and text formatting options',
+      children: [
+        SettingFont(
+          title: 'Font',
+          description: 'The font used for reading',
+          setting: settings.readerSettings.paragraphreader.font,
+        ),
+        SettingSlider(
+          title: 'Text Size',
+          description: 'Size of the body text',
+          min: 10,
+          max: 30,
+          setting: settings.readerSettings.paragraphreader.text.size,
+        ),
+        SettingSlider(
+          title: 'Text Weight',
+          description: 'Thickness of the text',
+          min: 0.1,
+          max: 1.0,
+          step: 0.1,
+          setting: settings.readerSettings.paragraphreader.text.weight,
+        ),
+      ],
+    );
+  }
+}
+
+class ParagraphLayoutSettings extends StatelessWidget {
+  const ParagraphLayoutSettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingTitle(
+      title: 'Layout',
+      subtitle: 'Spacing and width settings',
+      children: [
+        SettingToggle(
+          title: 'Adaptive Width',
+          description: 'Auto-adjust line width in portrait mode',
+          setting: settings.readerSettings.paragraphreader.text.adaptivewidth,
+        ),
+        SettingSlider(
+          title: 'Line Width',
+          description: 'Maximum width of text lines (%)',
+          min: 10.0,
+          max: 100.0,
+          step: 5.0,
+          setting: settings.readerSettings.paragraphreader.text.linewidth,
+        ),
+        SettingSlider(
+          title: 'Line Spacing',
+          description: 'Space between lines of text',
+          min: 1.0,
+          max: 10.0,
+          step: 0.5,
+          setting: settings.readerSettings.paragraphreader.text.linespacing,
+        ),
+        SettingSlider(
+          title: 'Paragraph Spacing',
+          description: 'Space between paragraphs',
+          min: 1.0,
+          max: 10.0,
+          step: 0.5,
+          setting:
+              settings.readerSettings.paragraphreader.text.paragraphspacing,
+        ),
+      ],
+    );
+  }
+}
+
+class ParagraphAudioSettings extends StatelessWidget {
+  const ParagraphAudioSettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingTitle(
+      title: 'Audio',
+      subtitle: 'Background narration audio provided by the source',
+      children: [
+        SettingToggle(
+          title: 'Background Audio',
+          description: 'Play the chapter audio while reading',
+          setting: settings.readerSettings.paragraphreader.music,
+        ),
+        SettingSlider(
+          title: 'Audio Volume',
+          description: 'Volume level for background audio',
+          min: 0.0,
+          max: 200.0,
+          step: 5.0,
+          setting: settings.readerSettings.paragraphreader.volume,
+        ).conditional(settings.readerSettings.paragraphreader.music),
+      ],
+    );
+  }
+}
+
+class ParagraphSpeechSettings extends StatelessWidget {
+  const ParagraphSpeechSettings({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingTitle(
+      title: 'Text to Speech',
+      subtitle: 'Voice playback preferences',
+      children: [
+        _TtsLanguageSetting(
+          setting: settings.readerSettings.paragraphreader.tts.language,
+        ),
+        SettingSlider(
+          title: 'Speech Rate',
+          description: 'How fast the voice speaks',
+          min: 0.1,
+          max: 1.0,
+          step: 0.05,
+          setting: settings.readerSettings.paragraphreader.tts.rate,
+        ),
+        SettingSlider(
+          title: 'Pitch',
+          description: 'Voice tone and height',
+          min: 0.5,
+          max: 2.0,
+          step: 0.1,
+          setting: settings.readerSettings.paragraphreader.tts.pitch,
+        ),
+        SettingSlider(
+          title: 'Volume',
+          description: 'Voice volume level',
+          min: 0.0,
+          max: 2.0,
+          step: 0.05,
+          setting: settings.readerSettings.paragraphreader.tts.volume,
+        ),
+      ],
     );
   }
 }

@@ -222,6 +222,35 @@ class PreferenceSearchSettingsMetaData
 
 enum ReaderMode { paginated, infinite }
 
+enum ReaderPanelTab { contents, notes, display, sound }
+
+enum ReaderDockStyle { edge, floating }
+
+enum ReaderDockInfo {
+  position,
+  chapterName,
+  sessionTime,
+  clock,
+  sessionChapters,
+  battery,
+  none,
+}
+
+PreferenceEnumMetaData<ReaderDockInfo> _dockInfoMetaData(String id) =>
+    PreferenceEnumMetaData(
+      id,
+      ReaderDockInfo.values,
+      labels: const {
+        ReaderDockInfo.position: 'Position',
+        ReaderDockInfo.chapterName: 'Chapter name',
+        ReaderDockInfo.sessionTime: 'Session time',
+        ReaderDockInfo.clock: 'Clock',
+        ReaderDockInfo.sessionChapters: 'Chapters this session',
+        ReaderDockInfo.battery: 'Battery',
+        ReaderDockInfo.none: 'Empty',
+      },
+    );
+
 enum UpdateChannel { stable, beta, nightly }
 
 enum SyncMode { none, file, lan }
@@ -599,6 +628,47 @@ final settings = (
     ),
   ),
   readerSettings: (
+    panel: (
+      open: Setting(false, const PreferenceBoolMetaData('reader.panel.open'))
+        ..addCollection(preferenceCollection),
+      tab: Setting(
+        ReaderPanelTab.contents,
+        const PreferenceEnumMetaData('reader.panel.tab', ReaderPanelTab.values),
+      )..addCollection(preferenceCollection),
+    ),
+    dock: (
+      enabled: Setting(
+        true,
+        const PreferenceBoolMetaData('reader.dock.enabled'),
+      )..addCollection(preferenceCollection),
+      left: Setting(
+        ReaderDockInfo.battery,
+        _dockInfoMetaData('reader.dock.left'),
+      )..addCollection(preferenceCollection),
+      middle: Setting(
+        ReaderDockInfo.sessionTime,
+        _dockInfoMetaData('reader.dock.middle'),
+      )..addCollection(preferenceCollection),
+      right: Setting(
+        ReaderDockInfo.clock,
+        _dockInfoMetaData('reader.dock.right'),
+      )..addCollection(preferenceCollection),
+      progressBar: Setting(
+        true,
+        const PreferenceBoolMetaData('reader.dock.progressbar'),
+      )..addCollection(preferenceCollection),
+      style: Setting(
+        ReaderDockStyle.edge,
+        const PreferenceEnumMetaData(
+          'reader.dock.style',
+          ReaderDockStyle.values,
+          labels: {
+            ReaderDockStyle.edge: 'Edge to edge',
+            ReaderDockStyle.floating: 'Floating',
+          },
+        ),
+      )..addCollection(preferenceCollection),
+    ),
     imagelistreader: (
       mode: Setting(
         ReaderMode.paginated,
@@ -858,6 +928,14 @@ final settings = (
       ),
     ),
     epubreader: (
+      text: (
+        size: Setting(16, const PreferenceIntMetaData('epubreader.text.size'))
+          ..addCollection(preferenceCollection),
+        linespacing: Setting(
+          1.25,
+          const PreferenceDoubleMetaData('epubreader.text.linespacing'),
+        )..addCollection(preferenceCollection),
+      ),
       bindings: (
         openNote: Setting(
           <InputBinding>[const KeyBind(LogicalKeyboardKey.keyN, ctrl: true)],
