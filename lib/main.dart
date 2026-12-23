@@ -8,6 +8,7 @@ import 'package:dionysos/service/lansync/lansync_service.dart';
 import 'package:dionysos/service/periodic_service.dart';
 import 'package:dionysos/service/preference.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/exit.dart';
 import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/utils/theme.dart';
@@ -29,7 +30,7 @@ Future<bool>? _exitShutdown;
 Future<AppExitResponse> _handleExitRequest() async {
   final clean = await (_exitShutdown ??= _shutdownForExit());
   if (Platform.isWindows && !clean) {
-    exit(0);
+    exitApp();
   }
   return AppExitResponse.exit;
 }

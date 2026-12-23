@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:dionysos/utils/exit.dart';
 import 'package:restart_app/restart_app.dart';
 
 Future<void> restartApp() async {
@@ -10,7 +11,7 @@ Future<void> restartApp() async {
       const [],
       mode: ProcessStartMode.detached,
     );
-    exit(0);
+    exitApp();
   }
   await Restart.restartApp();
 }
