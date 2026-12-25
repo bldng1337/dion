@@ -82,7 +82,7 @@ dependencies:
   metis:
     git:
       url: https://github.com/bldng1337/metis.git
-      ref: 4c0b4ad1a33be280421182e9cf92787bfeabf8a9
+      ref: 36f7d0b70ed568d2bd08b59e2406f8edfe07bf70
   rdion_runtime:
     git:
       url: https://github.com/bldng1337/dion-runtime.git

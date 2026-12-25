@@ -87,12 +87,9 @@ DEFINE TABLE IF NOT EXISTS extension;
 -- uid inside the serialized entry object; the sort_* columns and
 -- search_text are derived on every entry write (EntrySaved.toJson) and
 -- back the library's ORDER BY and full-text search with index walks.
--- NOTE: a `FIELDS categories[*]` index is deliberately NOT defined here: on
--- surrealdb-core 3.2.1 and 3.3.0 it poisons `categories CONTAINS`
--- evaluation for record-id arrays (verified in
--- integration_test/db_benchmark.dart) — even unindexed literal lookups
--- return 0 once the index exists. Revisit after a surrealdb-core upgrade;
--- it would turn per-tab counts and category pages into index lookups.
+-- A `FIELDS categories[*]` index is deliberately NOT defined here: as of
+-- surrealdb-core 4.1.5 the planner does not use it for `categories
+-- CONTAINS`, so it would only slow down writes.
 DEFINE INDEX IF NOT EXISTS entry_uid_idx ON TABLE entry FIELDS entry.id.uid;
 DEFINE INDEX IF NOT EXISTS entry_extensionid_idx ON TABLE entry FIELDS extensionid;
 DEFINE INDEX IF NOT EXISTS entry_sort_title_idx ON TABLE entry FIELDS sort_title;
@@ -353,11 +350,17 @@ DEFINE INDEX IF NOT EXISTS activity_entry_uid_idx ON TABLE activity FIELDS entry
   }
 
   Future<void> removeCategory(Category category) async {
-    await db.query(
-      'UPDATE type::table(\$entry) SET categories -= \$category '
-      'WHERE categories CONTAINS \$category;',
-      vars: {'entry': entryTable.tb, 'category': category.id},
-    );
+    // In batches, so that a large category does not become one long write.
+    Object? unlinked;
+    do {
+      unlinked = (await db.query(
+        'LET \$ids = SELECT VALUE id FROM type::table(\$entry) '
+        'WHERE categories CONTAINS \$category LIMIT 10; '
+        'FOR \$id IN \$ids { UPDATE \$id SET categories -= \$category; }; '
+        'RETURN array::len(\$ids);',
+        vars: {'entry': entryTable.tb, 'category': category.id},
+      )).last;
+    } while (unlinked != 0);
     await adapter.delete(category);
     notifyListeners([DBEvent.categoryUpdated, DBEvent.entryAddedOrRemoved]);
   }
@@ -397,20 +400,27 @@ DEFINE INDEX IF NOT EXISTS activity_entry_uid_idx ON TABLE activity FIELDS entry
     );
   }
 
-  Stream<EntrySaved> getAllEntries({int batchSize = 100}) async* {
+  Stream<EntrySaved> getAllEntries() =>
+      _scanEntries('*', batchSize: 25).asyncExpand(_hydrateEntries);
+
+  Stream<List<Map<dynamic, dynamic>>> _scanEntries(
+    String fields, {
+    required int batchSize,
+  }) async* {
     DBRecord? after;
     while (true) {
       final [rows as List<dynamic>] = await db.query(
-        'SELECT * FROM type::table(\$entry)'
+        'SELECT $fields FROM type::table(\$entry)'
         '${after == null ? '' : ' WHERE id > \$after'} '
         'ORDER BY id LIMIT \$limit',
         vars: {'entry': entryTable.tb, 'limit': batchSize, 'after': after},
       );
-      yield* _hydrateEntries(rows);
-      if (rows.length < batchSize) return;
+      final batch = rows.cast<Map<dynamic, dynamic>>();
+      yield batch;
+      if (batch.length < batchSize) return;
       // The stored id, not the instance's: a cached instance with unsaved
       // edits to its identity would move the cursor.
-      after = (rows.last as Map)['id'] as DBRecord;
+      after = batch.last['id'] as DBRecord;
     }
   }
 
@@ -557,47 +567,31 @@ DEFINE INDEX IF NOT EXISTS activity_entry_uid_idx ON TABLE activity FIELDS entry
 
   /// `(bound extension id, entry uid)` of every saved entry. A projection,
   /// so the library is not hydrated for it.
-  Future<List<(String, String)>> getEntryKeys() async {
-    final [rows as List<dynamic>] = await db.query(
-      'SELECT VALUE [extensionid, entry.id.uid] FROM type::table(\$entry);',
-      vars: {'entry': entryTable.tb},
-    );
-    return [
-      for (final [extensionId as String, uid as String] in rows.cast<List>())
-        (extensionId, uid),
-    ];
-  }
+  Future<List<(String, String)>> getEntryKeys() async => [
+    await for (final rows in _scanEntries(
+      'id, extensionid, entry.id.uid AS uid',
+      batchSize: 250,
+    ))
+      for (final row in rows)
+        (row['extensionid'] as String, row['uid'] as String),
+  ];
 
   /// The image urls every saved entry references (cover, poster, saved
   /// quote images; see ImageStoreService.entryImageUrls), keyed by record
   /// id. A projection, so the library is not hydrated for it.
-  Future<Map<DBRecord, List<String>>> getEntryImageUrls() async {
-    final [rows as List<dynamic>] = await db.query(
-      'SELECT VALUE [id, entry.cover.url, entry.poster.url, '
-      'overrides.cover.url, overrides.poster.url, '
-      'array::flatten(object::values(episodedata ?? {}).images).url] '
-      'FROM type::table(\$entry);',
-      vars: {'entry': entryTable.tb},
-    );
-    return {
-      for (final [
-            id as DBRecord,
-            cover,
-            poster,
-            coverOverride,
-            posterOverride,
-            images as List?,
-          ]
-          in rows.cast<List>())
-        id: [
-          ?cover as String?,
-          ?poster as String?,
-          ?coverOverride as String?,
-          ?posterOverride as String?,
-          ...?images?.whereType<String>(),
+  Future<Map<DBRecord, List<String>>> getEntryImageUrls() async => {
+    await for (final rows in _scanEntries(
+      'id, [entry.cover.url, entry.poster.url, '
+      'overrides.cover.url, overrides.poster.url] AS covers, '
+      'array::flatten(object::values(episodedata ?? {}).images).url AS images',
+      batchSize: 250,
+    ))
+      for (final row in rows)
+        row['id'] as DBRecord: [
+          ...(row['covers'] as List).whereType<String>(),
+          ...?(row['images'] as List?)?.whereType<String>(),
         ],
-    };
-  }
+  };
 
   Future<int> _countSQL({
     required String query,
@@ -736,112 +730,118 @@ WHERE
         startDate ?? DateTime.now().subtract(Duration(days: days)).toUtc();
     final end = DateTime.now().toUtc();
 
-    final [res] = await db.query(
-      '''
-SELECT time, duration
-FROM activity
-WHERE
-  time >= \$start AND
-  time <= \$end AND
-  duration > 0
-'''
-          .trim(),
-      vars: {'start': start, 'end': end},
-    );
-
     final Map<DateTime, Duration> result = {};
-    if (res is! List) {
-      logger.e('Expected result to be a list, got: ${res.runtimeType}');
-      return result;
-    }
-    for (final row in res) {
-      if (row is! Map || row['time'] is! DateTime) continue;
-      final local = (row['time'] as DateTime).toLocal();
-      final day = DateTime.utc(local.year, local.month, local.day);
-      final duration = switch (row['duration']) {
-        final Duration d => d,
-        final num seconds => Duration(seconds: seconds.toInt()),
-        _ => Duration.zero,
-      };
-      result[day] = (result[day] ?? Duration.zero) + duration;
+    // Converting to local time is slow and most rows share their day with the
+    // previous one.
+    var dayStart = DateTime.utc(0);
+    var dayEnd = dayStart;
+    var day = dayStart;
+    await for (final rows in _scanActivities('time, duration', start, end)) {
+      for (final row in rows) {
+        final time = row['time'] as DateTime;
+        if (time.isBefore(dayStart) || !time.isBefore(dayEnd)) {
+          final local = time.toLocal();
+          dayStart = DateTime(local.year, local.month, local.day);
+          dayEnd = DateTime(local.year, local.month, local.day + 1);
+          day = DateTime.utc(local.year, local.month, local.day);
+        }
+        final duration = switch (row['duration']) {
+          final Duration d => d,
+          final num seconds => Duration(seconds: seconds.toInt()),
+          _ => Duration.zero,
+        };
+        result[day] = (result[day] ?? Duration.zero) + duration;
+      }
     }
     return result;
+  }
+
+  Stream<List<Map<dynamic, dynamic>>> _scanActivities(
+    String fields,
+    DateTime start,
+    DateTime end, {
+    String? groupBy,
+  }) async* {
+    const window = Duration(days: 30);
+    for (var from = start; !from.isAfter(end); from = from.add(window)) {
+      final [rows as List<dynamic>] = await db.query(
+        'SELECT $fields FROM type::table(\$activity) '
+        'WHERE time >= \$from AND time < \$until AND time <= \$end '
+        'AND duration > 0'
+        '${groupBy == null ? '' : ' GROUP BY $groupBy'}',
+        vars: {
+          'activity': activityTable.tb,
+          'from': from,
+          'until': from.add(window),
+          'end': end,
+        },
+      );
+      yield rows.cast<Map<dynamic, dynamic>>();
+    }
   }
 
   Future<List<EntryDuration>> getEntryDurations({int days = 365}) async {
     final start = DateTime.now().subtract(Duration(days: days)).toUtc();
 
-    final [aggRes] = await db.query(
-      '''
-SELECT
-  entry.boundExtensionId AS ext,
-  entry.entry.id.uid AS uid,
-  math::sum(duration) AS total
-FROM activity
-WHERE
-  time >= \$start AND
-  duration > 0
-GROUP BY ext, uid
-ORDER BY total DESC
-'''
-          .trim(),
-      vars: {'start': start},
-    );
-
-    if (aggRes is! List || aggRes.isEmpty) return [];
-
-    final order = <(String, String)>[];
     final totals = <(String, String), Duration>{};
-    for (final row in aggRes) {
-      if (row is! Map) continue;
-      final ext = row['ext'];
-      final uid = row['uid'];
-      final total = row['total'];
-      if (ext is! String || uid is! String || total == null) continue;
-      order.add((ext, uid));
-      totals[(ext, uid)] = Duration(seconds: (total as num).toInt());
+    await for (final rows in _scanActivities(
+      'entry.boundExtensionId AS ext, entry.entry.id.uid AS uid, '
+      'math::sum(duration) AS total',
+      start,
+      DateTime.now().toUtc(),
+      groupBy: 'ext, uid',
+    )) {
+      for (final row in rows) {
+        final ext = row['ext'];
+        final uid = row['uid'];
+        if (ext is! String || uid is! String) continue;
+        totals[(ext, uid)] =
+            (totals[(ext, uid)] ?? Duration.zero) +
+            Duration(seconds: (row['total'] as num).toInt());
+      }
     }
+    final order = totals.keys.toList()
+      ..sort((a, b) => totals[b]!.compareTo(totals[a]!));
     if (order.isEmpty) return [];
 
     (String, String) keyOf(Entry e) => (e.boundExtensionId, e.id.uid);
     final byKey = <(String, String), Entry>{};
-    final saved = await _getEntriesSQL(
-      'SELECT * FROM type::table(\$entry) WHERE id IN \$ids',
-      {
-        'entry': entryTable.tb,
-        'ids': [
-          for (final (ext, uid) in order)
-            constructEntryDBRecord(EntryId(uid: uid), ext),
-        ],
-      },
-    ).toList();
-    for (final e in saved) {
-      byKey[keyOf(e)] = e;
+    const batchSize = 25;
+    for (var i = 0; i < order.length; i += batchSize) {
+      final saved = _getEntriesSQL(
+        'SELECT * FROM type::table(\$entry) WHERE id IN \$ids',
+        {
+          'entry': entryTable.tb,
+          'ids': [
+            for (final (ext, uid) in order.skip(i).take(batchSize))
+              constructEntryDBRecord(EntryId(uid: uid), ext),
+          ],
+        },
+      );
+      await for (final e in saved) {
+        byKey[keyOf(e)] = e;
+      }
     }
 
-    final missing = order.where((k) => !byKey.containsKey(k)).toList();
-    if (missing.isNotEmpty) {
-      final [actRes] = await db.query(
-        'SELECT entry, time FROM activity WHERE entry.entry.id.uid IN \$uids ORDER BY time DESC',
-        vars: {'uids': missing.map((k) => k.$2).toSet().toList()},
+    for (final key in order) {
+      if (byKey.containsKey(key)) continue;
+      final [rows as List<dynamic>] = await db.query(
+        'SELECT entry, time FROM type::table(\$activity) '
+        'WHERE entry.entry.id.uid = \$uid AND entry.boundExtensionId = \$ext '
+        'ORDER BY time DESC LIMIT 1',
+        vars: {'activity': activityTable.tb, 'ext': key.$1, 'uid': key.$2},
       );
-      if (actRes is List) {
-        for (final row in actRes) {
-          if (row is! Map) continue;
-          final entryJson = row['entry'];
-          if (entryJson == null) continue;
-          try {
-            final entry = Entry.fromJson(
-              Map<String, dynamic>.from(entryJson as Map),
-            );
-            byKey.putIfAbsent(keyOf(entry), () => entry);
-          } catch (e, stack) {
-            logger.e(
-              'Failed to parse activity entry payload',
-              error: e,
-              stackTrace: stack,
-            );
-          }
+      for (final row in rows.cast<Map<dynamic, dynamic>>()) {
+        try {
+          byKey[key] = Entry.fromJson(
+            Map<String, dynamic>.from(row['entry'] as Map),
+          );
+        } catch (e, stack) {
+          logger.e(
+            'Failed to parse activity entry payload',
+            error: e,
+            stackTrace: stack,
+          );
         }
       }
     }
@@ -1024,18 +1024,24 @@ ORDER BY total DESC
 
   Future<void> clear() async {
     final crdt = db.getAdapter<CrdtAdapter>();
-    await db.writeTransaction((txn) async {
-      await txn.query('DELETE entry');
-      await txn.query('DELETE activity');
-      await txn.query('DELETE category');
-      await txn.query('DELETE extension');
-      for (final table in [crdt.crdtTableName, crdt.fieldsTableName]) {
-        await txn.query(
-          'DELETE FROM type::table(\$crdt)',
-          vars: {'crdt': table},
-        );
-      }
-    });
+    // Unstamped: the stamps are wiped along with the rows.
+    await crdt.runUnstamped(
+      () => db.writeTransaction((txn) async {
+        for (final table in [
+          entryTable.tb,
+          activityTable.tb,
+          categoryTable.tb,
+          extensionTable.tb,
+          crdt.crdtTableName,
+          crdt.fieldsTableName,
+        ]) {
+          await txn.query(
+            'DELETE FROM type::table(\$table) RETURN NONE',
+            vars: {'table': table},
+          );
+        }
+      }),
+    );
     _downloadedUidsCache = null;
     if (has<ImageStoreService>()) {
       locate<ImageStoreService>().schedulePrune();

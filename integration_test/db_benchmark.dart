@@ -115,7 +115,17 @@ Future<void> main() async {
     expect(await db.getSavedById(const rust.EntryId(uid: someUid), someExt), isNotNull);
     expect(await db.getSavedById(const rust.EntryId(uid: 'nope'), someExt), isNull);
     expect(await db.searchEntries('chronicles', 0, _pageSize).toList(), isNotEmpty);
-    expect(await db.getEntryDurations(), isNotEmpty);
+    final entryDurations = await db.getEntryDurations();
+    expect(entryDurations, isNotEmpty);
+    final now = DateTime.now();
+    final measured = await db.getActivityDuration(
+      now.subtract(const Duration(days: 365)),
+      const Duration(days: 365),
+    );
+    Duration sum(Iterable<Duration> durations) =>
+        durations.fold(Duration.zero, (a, b) => a + b);
+    expect(sum(entryDurations.map((e) => e.duration)), measured);
+    expect(sum((await db.getDailyActivityDurations()).values), measured);
     expect(await db.getLastActivity(), isNotNull);
 
     // Sorted pages must actually come back sorted — the derived sort_*

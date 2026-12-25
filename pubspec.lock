@@ -781,8 +781,8 @@ packages:
     dependency: transitive
     description:
       path: "."
-      ref: "8c29187c07a52aadf54addf6a0bb3fc79870e328"
-      resolved-ref: "8c29187c07a52aadf54addf6a0bb3fc79870e328"
+      ref: ca5f23107a212e6fe8ba25de78bc585fb92a7679
+      resolved-ref: ca5f23107a212e6fe8ba25de78bc585fb92a7679
       url: "https://github.com/bldng1337/flutter_surrealdb.git"
     source: git
     version: "0.0.1"
@@ -1218,8 +1218,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: "4c0b4ad1a33be280421182e9cf92787bfeabf8a9"
-      resolved-ref: "4c0b4ad1a33be280421182e9cf92787bfeabf8a9"
+      ref: "36f7d0b70ed568d2bd08b59e2406f8edfe07bf70"
+      resolved-ref: "36f7d0b70ed568d2bd08b59e2406f8edfe07bf70"
       url: "https://github.com/bldng1337/metis.git"
     source: git
     version: "0.0.1"
