@@ -14,7 +14,6 @@ import 'package:dionysos/widgets/drawer.dart';
 import 'package:dionysos/widgets/scaffold.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
 
 class ReaderEndInset extends StatelessWidget {
@@ -25,6 +24,11 @@ class ReaderEndInset extends StatelessWidget {
     child: SizedBox(height: MediaQuery.paddingOf(context).bottom),
   );
 }
+
+typedef ReaderFrameBuilder = Widget Function(
+  BuildContext context,
+  Widget topBarSliver,
+);
 
 class ReaderFrame extends StatefulWidget {
   static const double panelWidth = 320;
@@ -42,8 +46,7 @@ class ReaderFrame extends StatefulWidget {
   final Widget? dockHeader;
   final ValueListenable<bool>? dockHeaderVisible;
 
-  final ValueNotifier<bool>? topBarVisible;
-  final Widget child;
+  final ReaderFrameBuilder builder;
 
   const ReaderFrame({
     super.key,
@@ -52,33 +55,21 @@ class ReaderFrame extends StatefulWidget {
     required this.contents,
     required this.onToggleBookmark,
     required this.onOpenNote,
-    required this.child,
+    required this.builder,
     this.display = const [],
     this.sound,
     this.soundIndicator,
     this.settingsPath,
     this.dockHeader,
     this.dockHeaderVisible,
-    this.topBarVisible,
   });
 
   @override
   State<ReaderFrame> createState() => _ReaderFrameState();
 }
 
-class _ReaderFrameState extends State<ReaderFrame> with StateDisposeScopeMixin {
+class _ReaderFrameState extends State<ReaderFrame> {
   final _panel = settings.readerSettings.panel;
-  late final ValueNotifier<bool> _topBarVisible =
-      widget.topBarVisible ?? (ValueNotifier(true)..disposedBy(scope));
-
-  bool _onScroll(ScrollUpdateNotification notification) {
-    final metrics = notification.metrics;
-    final delta = notification.scrollDelta ?? 0;
-    if (notification.depth != 0 || metrics.axis != Axis.vertical) return false;
-    if (delta == 0) return false;
-    _topBarVisible.value = delta < 0 || metrics.extentBefore <= kToolbarHeight;
-    return false;
-  }
 
   Map<ReaderPanelTab, ReaderPanelPageBuilder> get _pages {
     final episode = widget.episode;
@@ -142,18 +133,18 @@ class _ReaderFrameState extends State<ReaderFrame> with StateDisposeScopeMixin {
 
   Widget _buildTopBar(BuildContext context) {
     final bookmarked = widget.episode.data.bookmark;
-    return SafeArea(
-      bottom: false,
-      child: AppBar(
-        primary: false,
-        automaticallyImplyLeading: false,
-        titleSpacing: 0,
-        leading: DionIconbutton(
-          tooltip: 'Back',
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.pop(),
-        ),
-        title: Column(
+    return SliverAppBar(
+      floating: true,
+      snap: true,
+      automaticallyImplyLeading: false,
+      titleSpacing: 0,
+      leading: DionIconbutton(
+        tooltip: 'Back',
+        icon: const Icon(Icons.arrow_back),
+        onPressed: () => context.pop(),
+      ),
+      title: SelectionContainer.disabled(
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -171,39 +162,20 @@ class _ReaderFrameState extends State<ReaderFrame> with StateDisposeScopeMixin {
             ),
           ],
         ),
-        actions: [
-          ?widget.soundIndicator?.call(_openSound),
-          DionIconbutton(
-            tooltip: bookmarked ? 'Remove Bookmark' : 'Add Bookmark',
-            icon: Icon(bookmarked ? Icons.bookmark : Icons.bookmark_border),
-            onPressed: widget.onToggleBookmark,
-          ),
-          DionIconbutton(
-            tooltip: 'Reader Panel',
-            icon: const Icon(Icons.tune),
-            onPressed: _togglePanel,
-          ),
-        ],
       ),
-    );
-  }
-
-  Widget _buildCollapsingTopBar() {
-    return ValueListenableBuilder(
-      valueListenable: _topBarVisible,
-      builder: (context, visible, topBar) => ClipRect(
-        child: AnimatedAlign(
-          alignment: Alignment.bottomCenter,
-          heightFactor: visible ? 1 : 0,
-          duration: DionDuration.normal,
-          curve: Curves.easeOut,
-          child: ExcludeSemantics(
-            excluding: !visible,
-            child: ExcludeFocus(excluding: !visible, child: topBar!),
-          ),
+      actions: [
+        ?widget.soundIndicator?.call(_openSound),
+        DionIconbutton(
+          tooltip: bookmarked ? 'Remove Bookmark' : 'Add Bookmark',
+          icon: Icon(bookmarked ? Icons.bookmark : Icons.bookmark_border),
+          onPressed: widget.onToggleBookmark,
         ),
-      ),
-      child: Builder(builder: _buildTopBar),
+        DionIconbutton(
+          tooltip: 'Reader Panel',
+          icon: const Icon(Icons.tune),
+          onPressed: _togglePanel,
+        ),
+      ],
     );
   }
 
@@ -218,9 +190,9 @@ class _ReaderFrameState extends State<ReaderFrame> with StateDisposeScopeMixin {
     );
     return ListenableBuilder(
       listenable: Listenable.merge([dock.enabled, dock.style]),
-      child: NotificationListener<ScrollUpdateNotification>(
-        onNotification: _onScroll,
-        child: widget.child,
+      child: Builder(
+        builder: (context) =>
+            widget.builder(context, Builder(builder: _buildTopBar)),
       ),
       builder: (context, child) {
         final floating = dock.style.value == ReaderDockStyle.floating;
@@ -232,7 +204,7 @@ class _ReaderFrameState extends State<ReaderFrame> with StateDisposeScopeMixin {
         final page = MediaQuery(
           data: media.copyWith(
             size: Size(width, media.size.height),
-            padding: media.padding.copyWith(top: 0, bottom: bottomPadding),
+            padding: media.padding.copyWith(bottom: bottomPadding),
           ),
           child: child!,
         );
@@ -263,43 +235,36 @@ class _ReaderFrameState extends State<ReaderFrame> with StateDisposeScopeMixin {
         builder: (context, _) {
           final showPanel = context.isExpandedWindow && _panel.open.value;
           return LayoutBuilder(
-            builder: (context, constraints) => Column(
+            builder: (context, constraints) => Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _buildCollapsingTopBar(),
                 Expanded(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Expanded(
-                        child: _buildContent(
-                          context,
-                          constraints.maxWidth -
-                              (showPanel ? ReaderFrame.panelWidth : 0),
-                        ),
-                      ),
-                      if (showPanel)
-                        Container(
-                          width: ReaderFrame.panelWidth,
-                          decoration: BoxDecoration(
-                            border: Border(
-                              left: BorderSide(color: context.borderColor),
-                            ),
-                          ),
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onTap: () {},
-                            onLongPress: () {},
-                            onHorizontalDragUpdate: (_) {},
-                            onVerticalDragUpdate: (_) {},
-                            child: Material(
-                              color: context.surfaceMuted,
-                              child: SafeArea(top: false, child: _buildPanel()),
-                            ),
-                          ),
-                        ),
-                    ],
+                  child: _buildContent(
+                    context,
+                    constraints.maxWidth -
+                        (showPanel ? ReaderFrame.panelWidth : 0),
                   ),
                 ),
+                if (showPanel)
+                  Container(
+                    width: ReaderFrame.panelWidth,
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(color: context.borderColor),
+                      ),
+                    ),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {},
+                      onLongPress: () {},
+                      onHorizontalDragUpdate: (_) {},
+                      onVerticalDragUpdate: (_) {},
+                      child: Material(
+                        color: context.surfaceMuted,
+                        child: SafeArea(child: _buildPanel()),
+                      ),
+                    ),
+                  ),
               ],
             ),
           );

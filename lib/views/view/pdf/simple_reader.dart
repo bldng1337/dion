@@ -21,6 +21,7 @@ import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/views/note/note_editor.dart';
+import 'package:dionysos/views/view/reader/reader_collapsing_top_bar.dart';
 import 'package:dionysos/views/view/reader/reader_contents.dart';
 import 'package:dionysos/views/view/reader/reader_frame.dart';
 import 'package:dionysos/views/view/reader/reader_position.dart';
@@ -227,14 +228,15 @@ class _SimplePdfReaderState extends State<SimplePdfReader>
           onToggleBookmark: _toggleBookmark,
           onOpenNote: _openNote,
           position: _position,
-          topBarVisible: _topBarVisible,
           contents: (context, close) => _buildContents(close),
           display: [
             if (_controller case final controller?)
               _PdfZoomSetting(controller: controller),
           ],
-          child: Builder(
-            builder: (context) => PdfViewer.file(
+          builder: (context, topBar) => ReaderCollapsingTopBar(
+            topBar: topBar,
+            visible: _topBarVisible,
+            child: PdfViewer.file(
               file.path,
               initialPageNumber: savedPage,
               params: PdfViewerParams(

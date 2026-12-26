@@ -16,6 +16,7 @@ import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/views/note/note_editor.dart';
 import 'package:dionysos/views/settings/paragraph_reader.dart';
 import 'package:dionysos/views/view/paragraphlist/reader.dart';
+import 'package:dionysos/views/view/reader/reader_collapsing_top_bar.dart';
 import 'package:dionysos/views/view/reader/reader_contents.dart';
 import 'package:dionysos/views/view/reader/reader_frame.dart';
 import 'package:dionysos/views/view/reader/reader_position.dart';
@@ -136,7 +137,8 @@ class _InfiniteParagraphListReaderState
               ParagraphTypographySettings(),
               ParagraphLayoutSettings(),
             ],
-            child: list!,
+            builder: (context, topBar) =>
+                ReaderCollapsingTopBar(topBar: topBar, child: list!),
           ),
         ),
       ),

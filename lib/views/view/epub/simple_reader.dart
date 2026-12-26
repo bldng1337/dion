@@ -20,6 +20,7 @@ import 'package:dionysos/utils/log.dart';
 import 'package:dionysos/utils/observer.dart';
 import 'package:dionysos/utils/open_url.dart';
 import 'package:dionysos/views/note/note_editor.dart';
+import 'package:dionysos/views/view/reader/reader_collapsing_top_bar.dart';
 import 'package:dionysos/views/view/reader/reader_contents.dart';
 import 'package:dionysos/views/view/reader/reader_frame.dart';
 import 'package:dionysos/views/view/reader/reader_position.dart';
@@ -302,9 +303,12 @@ class _SimpleEpubReaderState extends State<SimpleEpubReader>
           position: _scrollPosition,
           contents: (context, close) => _buildContents(controller, close),
           display: const [EpubTextSettings()],
-          child: NotificationListener<ScrollMetricsNotification>(
-            onNotification: _onScrollMetrics,
-            child: _buildBook(controller),
+          builder: (context, topBar) => ReaderCollapsingTopBar(
+            topBar: topBar,
+            child: NotificationListener<ScrollMetricsNotification>(
+              onNotification: _onScrollMetrics,
+              child: _buildBook(controller),
+            ),
           ),
         ),
       ),

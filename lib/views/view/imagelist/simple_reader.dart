@@ -25,6 +25,7 @@ import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/note/note_editor.dart';
 import 'package:dionysos/views/settings/imagelist_reader.dart';
+import 'package:dionysos/views/view/reader/reader_collapsing_top_bar.dart';
 import 'package:dionysos/views/view/reader/reader_contents.dart';
 import 'package:dionysos/views/view/reader/reader_frame.dart';
 import 'package:dionysos/views/view/reader/reader_position.dart';
@@ -35,7 +36,8 @@ import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/context_menu.dart';
 import 'package:dionysos/widgets/image.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show ScaffoldMessenger, SnackBar;
+import 'package:flutter/material.dart'
+    show ScaffoldMessenger, SnackBar, kToolbarHeight;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
@@ -69,6 +71,11 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
   Map<int, Future<void>> loadingMap = {};
   late final _position = ValueNotifier<ReaderPosition>(unknownReaderPosition)
     ..disposedBy(scope);
+  late final _zoomController = TransformationController()..disposedBy(scope);
+  late final _zoomed = ValueNotifier(false)..disposedBy(scope);
+
+  void _updateZoomed() =>
+      _zoomed.value = _zoomController.value.getMaxScaleOnAxis() > 1.001;
 
   void _updatePosition() {
     final fraction = scrollFraction(scrollController);
@@ -192,6 +199,7 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
       final epdata = widget.source.episode.data;
       final int pos = int.tryParse(epdata.progress ?? '0') ?? 0;
       _currentIndex = pos;
+      if (pos == 0 && !widget.source.episode.hasprev) return;
       listController.jumpToItem(
         index: pos,
         alignment: 0.0,
@@ -237,6 +245,12 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
       callIndirectly: false,
     ).disposedBy(scope);
     Observer(_updatePosition, scrollController).disposedBy(scope);
+    Observer(
+      _updateZoomed,
+      _zoomController,
+      callOnInit: false,
+      callIndirectly: false,
+    ).disposedBy(scope);
 
     Observer(() async {
       if (psettings.music.value) {
@@ -403,44 +417,60 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
             ? null
             : (openSound) =>
                   MusicIndicator(player: player, onPressed: openSound),
-        child: InteractiveViewer(
-          minScale: 0.1,
-          maxScale: 10,
-          panAxis: PanAxis.horizontal,
-          scaleEnabled: _ctrlIsPressed,
-          trackpadScrollCausesScale: _ctrlIsPressed,
-          child: CustomScrollView(
-            controller: scrollController,
-            physics: _ctrlIsPressed
-                ? const NeverScrollableScrollPhysics()
-                : const ClampingScrollPhysics(),
-            slivers: [
-              if (episode.hasprev)
-                SliverToBoxAdapter(
-                  child: DionTextbutton(
-                    onPressed: _prevChapter,
-                    child: const Text('Previous')
-                        .paddingSymmetric(vertical: DionSpacing.lg),
+        builder: (context, topBar) => ValueListenableBuilder(
+          valueListenable: _zoomed,
+          builder: (context, zoomed, _) => ReaderCollapsingTopBar(
+            topBar: zoomed ? topBar : null,
+            child: InteractiveViewer(
+              transformationController: _zoomController,
+              minScale: 0.1,
+              maxScale: 10,
+              panAxis: PanAxis.horizontal,
+              scaleEnabled: _ctrlIsPressed,
+              trackpadScrollCausesScale: _ctrlIsPressed,
+              child: CustomScrollView(
+                controller: scrollController,
+                physics: _ctrlIsPressed
+                    ? const NeverScrollableScrollPhysics()
+                    : const ClampingScrollPhysics(),
+                slivers: [
+                  if (zoomed)
+                    SliverToBoxAdapter(
+                      child: SizedBox(
+                        height:
+                            kToolbarHeight + MediaQuery.paddingOf(context).top,
+                      ),
+                    )
+                  else
+                    topBar,
+                  if (episode.hasprev)
+                    SliverToBoxAdapter(
+                      child: DionTextbutton(
+                        onPressed: _prevChapter,
+                        child: const Text('Previous')
+                            .paddingSymmetric(vertical: DionSpacing.lg),
+                      ),
+                    ),
+                  SuperSliverList.builder(
+                    layoutKeptAliveChildren: true,
+                    delayPopulatingCacheArea: false,
+                    listController: listController,
+                    itemBuilder: (context, index) =>
+                        wrapScreen(context, makeImage(context, images[index])),
+                    itemCount: images.length,
                   ),
-                ),
-              SuperSliverList.builder(
-                layoutKeptAliveChildren: true,
-                delayPopulatingCacheArea: false,
-                listController: listController,
-                itemBuilder: (context, index) =>
-                    wrapScreen(context, makeImage(context, images[index])),
-                itemCount: images.length,
+                  if (episode.hasnext)
+                    SliverToBoxAdapter(
+                      child: DionTextbutton(
+                        onPressed: _nextChapter,
+                        child: const Text('Next')
+                            .paddingSymmetric(vertical: DionSpacing.lg),
+                      ),
+                    ),
+                  const ReaderEndInset(),
+                ],
               ),
-              if (episode.hasnext)
-                SliverToBoxAdapter(
-                  child: DionTextbutton(
-                    onPressed: _nextChapter,
-                    child: const Text('Next')
-                        .paddingSymmetric(vertical: DionSpacing.lg),
-                  ),
-                ),
-              const ReaderEndInset(),
-            ],
+            ),
           ),
         ),
       ),
