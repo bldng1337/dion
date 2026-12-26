@@ -14,6 +14,7 @@ import 'package:dionysos/service/backup.dart';
 import 'package:dionysos/service/database.dart';
 import 'package:dionysos/service/directoryprovider.dart';
 import 'package:dionysos/service/extension.dart';
+import 'package:dionysos/service/extension_catalog.dart';
 import 'package:dionysos/service/extension_jobs.dart';
 import 'package:dionysos/service/extension_updates.dart';
 import 'package:dionysos/service/notification.dart';
@@ -424,6 +425,7 @@ Future<bool> seedBackgroundDependencies() async {
     await Database.ensureInitialized();
     await ExtensionService.ensureInitialized();
     await NotificationService.ensureInitialized();
+    await ExtensionCatalogService.ensureInitialized();
     return true;
   } catch (e, stack) {
     logger.w(

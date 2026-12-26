@@ -1,14 +1,12 @@
 import 'package:awesome_extensions/awesome_extensions.dart';
 import 'package:dionysos/service/extension.dart' as src;
+import 'package:dionysos/service/extension_catalog.dart';
 import 'package:dionysos/utils/design_tokens.dart';
+import 'package:dionysos/utils/language.dart';
 import 'package:dionysos/utils/media_type.dart';
-import 'package:dionysos/widgets/searchbar.dart';
 import 'package:flutter/material.dart';
 import 'package:rdion_runtime/rdion_runtime.dart' as rust;
 
-/// The kinds an installed [src.Extension] provides, expressed through the
-/// runtime's listing-friendly [rust.ExtensionKind] enum so installed and
-/// remote extensions can be filtered and displayed uniformly.
 extension InstalledExtensionKinds on src.Extension {
   List<rust.ExtensionKind> get extensionKinds => [
     for (final type in data.extensionType)
@@ -23,360 +21,271 @@ extension InstalledExtensionKinds on src.Extension {
   ];
 }
 
-extension ExtensionKindPresentation on rust.ExtensionKind {
-  String get label => switch (this) {
-    rust.ExtensionKind.entryProvider => 'Entry Provider',
-    rust.ExtensionKind.sourceProcessor => 'Source Processor',
-    rust.ExtensionKind.entryProcessor => 'Entry Processor',
-    rust.ExtensionKind.urlHandler => 'URL Handler',
-  };
+enum ExtensionPurpose {
+  books('Books', isContent: true),
+  comics('Comics', isContent: true),
+  video('Video', isContent: true),
+  audio('Audio', isContent: true),
+  metadataTools('Metadata tools'),
+  readerTools('Reader tools'),
+  linkHandlers('Link handlers');
+
+  final String label;
+  final bool isContent;
+
+  const ExtensionPurpose(this.label, {this.isContent = false});
 
   IconData get icon => switch (this) {
-    rust.ExtensionKind.entryProvider => Icons.apps,
-    rust.ExtensionKind.sourceProcessor => Icons.document_scanner_outlined,
-    rust.ExtensionKind.entryProcessor => Icons.tune,
-    rust.ExtensionKind.urlHandler => Icons.link,
+    books => rust.MediaType.book.icon,
+    comics => rust.MediaType.comic.icon,
+    video => rust.MediaType.video.icon,
+    audio => rust.MediaType.audio.icon,
+    metadataTools => Icons.tune,
+    readerTools => Icons.document_scanner_outlined,
+    linkHandlers => Icons.link,
   };
 }
 
-enum NsfwFilter {
-  any,
-  only,
-  hide;
-
-  String get label => switch (this) {
-    NsfwFilter.any => 'NSFW: All',
-    NsfwFilter.only => 'NSFW only',
-    NsfwFilter.hide => 'Hide NSFW',
-  };
-
-  NsfwFilter get next => switch (this) {
-    NsfwFilter.any => NsfwFilter.only,
-    NsfwFilter.only => NsfwFilter.hide,
-    NsfwFilter.hide => NsfwFilter.any,
-  };
-
-  bool matches(bool nsfw) => switch (this) {
-    NsfwFilter.any => true,
-    NsfwFilter.only => nsfw,
-    NsfwFilter.hide => !nsfw,
+Set<ExtensionPurpose> extensionPurposes(
+  Iterable<rust.ExtensionKind> kinds,
+  Set<rust.MediaType> mediaTypes,
+) {
+  final processesEntries = kinds.contains(rust.ExtensionKind.entryProcessor);
+  final providesContent =
+      kinds.contains(rust.ExtensionKind.entryProvider) && !processesEntries;
+  return {
+    if (providesContent) ...{
+      if (mediaTypes.contains(rust.MediaType.book)) ExtensionPurpose.books,
+      if (mediaTypes.contains(rust.MediaType.comic)) ExtensionPurpose.comics,
+      if (mediaTypes.contains(rust.MediaType.video)) ExtensionPurpose.video,
+      if (mediaTypes.contains(rust.MediaType.audio)) ExtensionPurpose.audio,
+    },
+    if (processesEntries) ExtensionPurpose.metadataTools,
+    if (kinds.contains(rust.ExtensionKind.sourceProcessor))
+      ExtensionPurpose.readerTools,
+    if (kinds.contains(rust.ExtensionKind.urlHandler))
+      ExtensionPurpose.linkHandlers,
   };
 }
 
-/// Client-side search and filtering, shared between the installed and the
-/// remote (catalog) extension lists so both offer the same controls.
+class ExtensionListing {
+  final String id;
+  final String name;
+  final String version;
+  final Set<ExtensionPurpose> purposes;
+  final Set<String> languages;
+  final bool multilingual;
+  final bool nsfw;
+  final Set<String> repoUrls;
+  final src.Extension? installed;
+  final src.RemoteExtension? remote;
+  final List<String> _searchText;
+
+  ExtensionListing._({
+    required this.id,
+    required this.name,
+    required this.version,
+    required this.purposes,
+    required List<String> languageCodes,
+    required this.nsfw,
+    required this.repoUrls,
+    required List<String> searchTerms,
+    this.installed,
+    this.remote,
+  }) : languages = {
+         for (final code in languageCodes)
+           if (!isMultilingualCode(code)) code.toLowerCase(),
+       },
+       multilingual = languageCodes.any(isMultilingualCode),
+       _searchText = [
+         name.toLowerCase(),
+         for (final term in searchTerms) term.toLowerCase(),
+       ];
+
+  factory ExtensionListing.installed(
+    src.Extension extension, {
+    Set<String> repoUrls = const {},
+  }) => ExtensionListing._(
+    id: extension.id,
+    name: extension.name,
+    version: extension.data.version,
+    purposes: extensionPurposes(
+      extension.extensionKinds,
+      extension.data.mediaType,
+    ),
+    languageCodes: extension.data.lang,
+    nsfw: extension.data.nsfw,
+    searchTerms: [...extension.data.author, ...extension.data.tags],
+    repoUrls: repoUrls,
+    installed: extension,
+  );
+
+  factory ExtensionListing.available(
+    src.RemoteExtension extension, {
+    required Set<String> repoUrls,
+  }) => ExtensionListing._(
+    id: extension.id,
+    name: extension.name,
+    version: extension.version,
+    purposes: extensionPurposes(extension.extensionKinds, extension.mediaType),
+    languageCodes: extension.lang,
+    nsfw: extension.nsfw,
+    searchTerms: [...extension.authors, ...extension.tags],
+    repoUrls: repoUrls,
+    remote: extension,
+  );
+
+  bool speaks(String language) =>
+      multilingual || languages.isEmpty || languages.contains(language);
+
+  String get languageSummary {
+    if (multilingual) return 'Multilingual';
+    if (languages.length > 2) return '${languages.length} languages';
+    return languages.map(languageName).join(', ');
+  }
+}
+
+List<ExtensionListing> buildExtensionListings({
+  required Iterable<src.Extension> installed,
+  required Iterable<CatalogRepo> repos,
+  Set<String> preferredRepoUrls = const {},
+}) {
+  final repoUrls = <String, Set<String>>{};
+  final candidates = <String, (src.RemoteExtension, bool)>{};
+  for (final repo in repos) {
+    final preferred = preferredRepoUrls.contains(repo.url);
+    for (final extension in repo.extensions) {
+      repoUrls.putIfAbsent(extension.id, () => {}).add(repo.url);
+      final current = candidates[extension.id];
+      final better =
+          current == null ||
+          (preferred == current.$2
+              ? compareCatalogCandidates(extension, current.$1) > 0
+              : preferred);
+      if (better) candidates[extension.id] = (extension, preferred);
+    }
+  }
+  final installedIds = {for (final extension in installed) extension.id};
+  return [
+    for (final extension in installed)
+      ExtensionListing.installed(
+        extension,
+        repoUrls: repoUrls[extension.id] ?? const {},
+      ),
+    for (final (extension, _) in candidates.values)
+      if (!installedIds.contains(extension.id))
+        ExtensionListing.available(
+          extension,
+          repoUrls: repoUrls[extension.id]!,
+        ),
+  ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+}
+
+enum ExtensionFacet { purpose, language, repository }
+
 class ExtensionFilters {
   final String query;
-  final NsfwFilter nsfw;
-  final Set<rust.ExtensionKind> kinds;
-  final Set<rust.MediaType> mediaTypes;
+  final Set<ExtensionPurpose> purposes;
   final Set<String> languages;
+  final Set<String> repoUrls;
+  final bool showNsfw;
 
   const ExtensionFilters({
     this.query = '',
-    this.nsfw = NsfwFilter.any,
-    this.kinds = const {},
-    this.mediaTypes = const {},
+    this.purposes = const {},
     this.languages = const {},
+    this.repoUrls = const {},
+    this.showNsfw = false,
   });
 
-  bool get isActive =>
-      query.isNotEmpty ||
-      nsfw != NsfwFilter.any ||
-      kinds.isNotEmpty ||
-      mediaTypes.isNotEmpty ||
-      languages.isNotEmpty;
+  int get selectionCount =>
+      purposes.length + languages.length + repoUrls.length;
 
   ExtensionFilters copyWith({
     String? query,
-    NsfwFilter? nsfw,
-    Set<rust.ExtensionKind>? kinds,
-    Set<rust.MediaType>? mediaTypes,
+    Set<ExtensionPurpose>? purposes,
     Set<String>? languages,
-  }) {
-    return ExtensionFilters(
-      query: query ?? this.query,
-      nsfw: nsfw ?? this.nsfw,
-      kinds: kinds ?? this.kinds,
-      mediaTypes: mediaTypes ?? this.mediaTypes,
-      languages: languages ?? this.languages,
-    );
-  }
+    Set<String>? repoUrls,
+    bool? showNsfw,
+  }) => ExtensionFilters(
+    query: query ?? this.query,
+    purposes: purposes ?? this.purposes,
+    languages: languages ?? this.languages,
+    repoUrls: repoUrls ?? this.repoUrls,
+    showNsfw: showNsfw ?? this.showNsfw,
+  );
 
-  bool matchesInstalled(src.Extension e) {
-    return _matches(
-      text: [e.name, ...e.data.author, ...e.data.tags],
-      nsfw: e.data.nsfw,
-      kinds: e.extensionKinds,
-      mediaTypes: e.data.mediaType,
-      languages: e.data.lang,
-    );
-  }
+  ExtensionFilters cleared() => ExtensionFilters(showNsfw: showNsfw);
 
-  bool matchesRemote(src.RemoteExtension e) {
-    return _matches(
-      text: [e.name, ...e.authors, ...e.tags],
-      nsfw: e.nsfw,
-      kinds: e.extensionKinds,
-      mediaTypes: e.mediaType,
-      languages: e.lang,
-    );
-  }
-
-  bool _matches({
-    required Iterable<String> text,
-    required bool nsfw,
-    required List<rust.ExtensionKind> kinds,
-    required Set<rust.MediaType> mediaTypes,
-    required List<String> languages,
-  }) {
-    if (!this.nsfw.matches(nsfw)) {
+  bool matches(ExtensionListing listing, {ExtensionFacet? ignoring}) {
+    if (listing.nsfw && !showNsfw && listing.installed == null) return false;
+    if (ignoring != ExtensionFacet.purpose &&
+        purposes.isNotEmpty &&
+        !purposes.any(listing.purposes.contains)) {
       return false;
     }
-    // Empty selections mean "any"; otherwise one match suffices.
-    if (this.kinds.isNotEmpty && !this.kinds.any(kinds.contains)) {
+    if (ignoring != ExtensionFacet.language &&
+        languages.isNotEmpty &&
+        !languages.any(listing.speaks)) {
       return false;
     }
-    if (this.mediaTypes.isNotEmpty &&
-        !this.mediaTypes.any(mediaTypes.contains)) {
+    if (ignoring != ExtensionFacet.repository &&
+        repoUrls.isNotEmpty &&
+        !repoUrls.any(listing.repoUrls.contains)) {
       return false;
     }
-    if (this.languages.isNotEmpty && !this.languages.any(languages.contains)) {
-      return false;
-    }
-    final q = query.toLowerCase();
-    if (q.isEmpty) {
-      return true;
-    }
-    return text.any((t) => t.toLowerCase().contains(q));
+    final needle = query.toLowerCase();
+    return needle.isEmpty ||
+        listing._searchText.any((text) => text.contains(needle));
   }
 }
 
-/// Search bar plus the shared filter chips (nsfw, extension kind, media type,
-/// language) used by both extension list tabs.
-class ExtensionFilterBar extends StatelessWidget {
-  final TextEditingController searchController;
-  final String? searchHint;
-  final ExtensionFilters filters;
-  final ValueChanged<ExtensionFilters> onChanged;
-  final Iterable<String> languageOptions;
-
-  const ExtensionFilterBar({
-    super.key,
-    required this.searchController,
-    required this.filters,
-    required this.onChanged,
-    this.languageOptions = const {},
-    this.searchHint,
-  });
-
-  void _toggleKind(rust.ExtensionKind kind) {
-    final next = Set<rust.ExtensionKind>.of(filters.kinds);
-    if (!next.remove(kind)) {
-      next.add(kind);
-    }
-    onChanged(filters.copyWith(kinds: next));
-  }
-
-  void _toggleMediaType(rust.MediaType type) {
-    final next = Set<rust.MediaType>.of(filters.mediaTypes);
-    if (!next.remove(type)) {
-      next.add(type);
-    }
-    onChanged(filters.copyWith(mediaTypes: next));
-  }
-
-  void _toggleLanguage(String lang) {
-    final next = Set<String>.of(filters.languages);
-    if (!next.remove(lang)) {
-      next.add(lang);
-    }
-    onChanged(filters.copyWith(languages: next));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        DionSearchbar(
-          controller: searchController,
-          hintText: searchHint ?? 'Search extensions',
-          onChanged: (value) =>
-              onChanged(filters.copyWith(query: value.trim())),
-        ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.only(top: DionSpacing.xs),
-          child: Row(
-            // The volatile chips (NSFW, whose label changes with its state,
-            // and Clear, which appears only when filters are active) sit at
-            // the end so toggling them never shifts the stable chips, and
-            // showCheckmark: false keeps selections from resizing them.
-            children: [
-              for (final kind in rust.ExtensionKind.values)
-                _chip(
-                  FilterChip(
-                    avatar: Tooltip(
-                      message: kind.label,
-                      child: Icon(kind.icon, size: 18),
-                    ),
-                    label: Text(kind.label),
-                    showCheckmark: false,
-                    selected: filters.kinds.contains(kind),
-                    onSelected: (_) => _toggleKind(kind),
-                  ),
-                ),
-              for (final type in rust.MediaType.values)
-                if (type != rust.MediaType.unknown)
-                  _chip(
-                    FilterChip(
-                      avatar: Icon(type.icon, size: 18),
-                      label: Text(
-                        type.name[0].toUpperCase() + type.name.substring(1),
-                      ),
-                      showCheckmark: false,
-                      selected: filters.mediaTypes.contains(type),
-                      onSelected: (_) => _toggleMediaType(type),
-                    ),
-                  ),
-              for (final lang in languageOptions.toList()..sort())
-                _chip(
-                  FilterChip(
-                    label: Text(lang.toUpperCase()),
-                    showCheckmark: false,
-                    selected: filters.languages.contains(lang),
-                    onSelected: (_) => _toggleLanguage(lang),
-                  ),
-                ),
-              _chip(
-                FilterChip(
-                  avatar: const Icon(Icons.no_adult_content, size: 18),
-                  label: Text(filters.nsfw.label),
-                  showCheckmark: false,
-                  selected: filters.nsfw != NsfwFilter.any,
-                  onSelected: (_) =>
-                      onChanged(filters.copyWith(nsfw: filters.nsfw.next)),
-                ),
-              ),
-              if (filters.isActive)
-                _chip(
-                  FilterChip(
-                    avatar: const Icon(Icons.clear_all, size: 18),
-                    label: const Text('Clear'),
-                    showCheckmark: false,
-                    onSelected: (_) {
-                      searchController.clear();
-                      onChanged(const ExtensionFilters());
-                    },
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _chip(Widget chip) {
-    return Padding(
-      padding: const EdgeInsets.only(right: DionSpacing.sm),
-      child: chip,
-    );
-  }
-}
-
-/// Compact badges describing what an extension is and deals with: extension
-/// kinds, media types, an 18+ marker when nsfw, and its languages.
 class ExtensionMetaChips extends StatelessWidget {
-  final List<rust.ExtensionKind> kinds;
-  final Set<rust.MediaType> mediaTypes;
-  final bool nsfw;
+  final Set<ExtensionPurpose> purposes;
   final List<String> languages;
-
-  /// Render kind badges as their icon alone (with a tooltip) instead of
-  /// icon plus label, keeping list tiles compact.
-  final bool iconOnlyKinds;
-
-  /// Languages shown before the remainder collapses into a "+N" badge.
-  /// Zero shows all.
-  final int maxLanguages;
 
   const ExtensionMetaChips({
     super.key,
-    required this.kinds,
-    required this.mediaTypes,
-    this.nsfw = false,
+    required this.purposes,
     this.languages = const [],
-    this.iconOnlyKinds = false,
-    this.maxLanguages = 0,
   });
 
   @override
   Widget build(BuildContext context) {
-    final shownLanguages = maxLanguages > 0 && languages.length > maxLanguages
-        ? languages.sublist(0, maxLanguages)
-        : languages;
-    final hiddenLanguageCount = languages.length - shownLanguages.length;
+    final colors = context.theme.colorScheme;
     return Wrap(
       spacing: DionSpacing.xs,
       runSpacing: DionSpacing.xs,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        for (final kind in kinds)
+        for (final purpose in purposes)
           _MetaBadge(
-            background: context.theme.colorScheme.secondaryContainer,
-            child: Tooltip(
-              message: kind.label,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    kind.icon,
-                    size: 12,
-                    color: context.theme.colorScheme.onSecondaryContainer,
+            background: colors.secondaryContainer,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  purpose.icon,
+                  size: 12,
+                  color: colors.onSecondaryContainer,
+                ),
+                const SizedBox(width: DionSpacing.xs),
+                Text(
+                  purpose.label,
+                  style: context.bodySmall?.copyWith(
+                    color: colors.onSecondaryContainer,
                   ),
-                  if (!iconOnlyKinds) ...[
-                    const SizedBox(width: 2),
-                    Text(
-                      kind.label,
-                      style: context.bodySmall?.copyWith(
-                        color: context.theme.colorScheme.onSecondaryContainer,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-        // Only entry providers deal in media; other kinds would inherit a
-        // misleading type.
-        if (kinds.contains(rust.ExtensionKind.entryProvider))
-          for (final type in mediaTypes)
-            Tooltip(
-              message: type.name,
-              child: Icon(
-                type.icon,
-                size: 14,
-                color: context.theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-        if (nsfw)
+        for (final language in languages)
           _MetaBadge(
-            background: context.theme.colorScheme.errorContainer,
             child: Text(
-              '18+',
-              style: context.bodySmall?.copyWith(
-                color: context.theme.colorScheme.onErrorContainer,
-              ),
-            ),
-          ),
-        for (final lang in shownLanguages)
-          _MetaBadge(child: Text(lang.toUpperCase(), style: context.bodySmall)),
-        if (hiddenLanguageCount > 0)
-          _MetaBadge(
-            child: Tooltip(
-              message: languages.skip(maxLanguages).join(', '),
-              child: Text('+$hiddenLanguageCount', style: context.bodySmall),
+              isMultilingualCode(language)
+                  ? 'Multilingual'
+                  : languageName(language),
+              style: context.bodySmall,
             ),
           ),
       ],

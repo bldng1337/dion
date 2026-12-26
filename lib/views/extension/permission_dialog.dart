@@ -21,6 +21,27 @@ import 'package:dionysos/widgets/dialog.dart';
 import 'package:dionysos/widgets/image.dart';
 import 'package:flutter/material.dart';
 
+extension PermissionPresentation on Permission {
+  String get title => switch (this) {
+    Permission_Storage() => 'Storage Access',
+    Permission_Network() => 'Network Access',
+    Permission_ActionPopup() => 'Action Popup',
+    Permission_ArbitraryNetwork() => 'Unrestricted Network Access',
+    Permission_Library(:final write) =>
+      write ? 'Library Changes' : 'Library Access',
+    Permission_LibraryImport() => 'Add to Library',
+  };
+
+  IconData get icon => switch (this) {
+    Permission_Storage() => Icons.folder,
+    Permission_Network() => Icons.wifi,
+    Permission_ActionPopup() => Icons.web_asset,
+    Permission_ArbitraryNetwork() => Icons.public,
+    Permission_Library() => Icons.collections_bookmark,
+    Permission_LibraryImport() => Icons.library_add,
+  };
+}
+
 /// Dialog for requesting permission from the user for an extension
 class PermissionRequestDialog extends StatelessWidget {
   final ExtensionData extensionData;
@@ -33,29 +54,6 @@ class PermissionRequestDialog extends StatelessWidget {
     required this.permission,
     this.message,
   });
-
-  String _getPermissionTitle() {
-    return switch (permission) {
-      Permission_Storage() => 'Storage Access',
-      Permission_Network() => 'Network Access',
-      Permission_ActionPopup() => 'Action Popup',
-      Permission_ArbitraryNetwork() => 'Unrestricted Network Access',
-      Permission_Library(:final write) =>
-        write ? 'Library Changes' : 'Library Access',
-      Permission_LibraryImport() => 'Add to Library',
-    };
-  }
-
-  IconData _getPermissionIcon() {
-    return switch (permission) {
-      Permission_Storage() => Icons.folder,
-      Permission_Network() => Icons.wifi,
-      Permission_ActionPopup() => Icons.web_asset,
-      Permission_ArbitraryNetwork() => Icons.public,
-      Permission_Library() => Icons.collections_bookmark,
-      Permission_LibraryImport() => Icons.library_add,
-    };
-  }
 
   Widget _buildPermissionDetails(BuildContext context) {
     return switch (permission) {
@@ -109,7 +107,7 @@ class PermissionRequestDialog extends StatelessWidget {
   }
 
   String _getExtensionName() {
-    return extensionData.name.replaceAll('-', ' ').capitalize;
+    return extensionDisplayName(extensionData.name);
   }
 
   @override
@@ -117,7 +115,7 @@ class PermissionRequestDialog extends StatelessWidget {
     return DionAlertDialog(
       title: Row(
         children: [
-          Icon(_getPermissionIcon(), size: 24),
+          Icon(permission.icon, size: 24),
           const SizedBox(width: DionSpacing.sm),
           Flexible(
             child: Text('Permission Request', style: context.titleLarge),
@@ -166,7 +164,7 @@ class PermissionRequestDialog extends StatelessWidget {
 
               // Permission type
               Text(
-                _getPermissionTitle(),
+                permission.title,
                 style: context.titleMedium?.copyWith(
                   color: context.theme.colorScheme.primary,
                 ),
@@ -302,29 +300,6 @@ class ExtensionInstallConsentDialog extends StatelessWidget {
 
   const ExtensionInstallConsentDialog({super.key, required this.extension});
 
-  String _getPermissionTitle(Permission permission) {
-    return switch (permission) {
-      Permission_Storage() => 'Storage Access',
-      Permission_Network() => 'Network Access',
-      Permission_ActionPopup() => 'Action Popup',
-      Permission_ArbitraryNetwork() => 'Unrestricted Network Access',
-      Permission_Library(:final write) =>
-        write ? 'Library Changes' : 'Library Access',
-      Permission_LibraryImport() => 'Add to Library',
-    };
-  }
-
-  IconData _getPermissionIcon(Permission permission) {
-    return switch (permission) {
-      Permission_Storage() => Icons.folder,
-      Permission_Network() => Icons.wifi,
-      Permission_ActionPopup() => Icons.web_asset,
-      Permission_ArbitraryNetwork() => Icons.public,
-      Permission_Library() => Icons.collections_bookmark,
-      Permission_LibraryImport() => Icons.library_add,
-    };
-  }
-
   Widget _getPermissionDetails(BuildContext context, Permission permission) {
     return switch (permission) {
       Permission_Storage(:final path, :final write) => Text(
@@ -415,7 +390,7 @@ class ExtensionInstallConsentDialog extends StatelessWidget {
                 child: Row(
                   children: [
                     Icon(
-                      _getPermissionIcon(permission),
+                      permission.icon,
                       size: 20,
                       color: context.theme.colorScheme.primary,
                     ),
@@ -424,10 +399,7 @@ class ExtensionInstallConsentDialog extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            _getPermissionTitle(permission),
-                            style: context.bodyMedium,
-                          ),
+                          Text(permission.title, style: context.bodyMedium),
                           _getPermissionDetails(context, permission),
                         ],
                       ),
@@ -521,7 +493,7 @@ Future<bool> installExtensionWithConsent(
     return true;
   }
   if (installed != null &&
-      !await declaresNewPermissions(extension, installed)) {
+      (await newlyDeclaredPermissions(extension, installed)).isEmpty) {
     await extension.install();
     return true;
   }

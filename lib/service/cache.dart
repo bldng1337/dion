@@ -4,7 +4,7 @@ import 'package:dionysos/utils/service.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:rhttp/rhttp.dart';
 
-class ImgCache extends CacheManager with ImageCacheManager {
+class ImgCache extends CacheManager {
   ImgCache(super.config);
 }
 

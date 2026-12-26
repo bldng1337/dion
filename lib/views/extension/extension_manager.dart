@@ -1,39 +1,39 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:awesome_extensions/awesome_extensions.dart' hide NavigatorExt;
 import 'package:dionysos/data/settings/appsettings.dart';
 import 'package:dionysos/routes.dart';
 import 'package:dionysos/service/extension.dart' as src;
-import 'package:dionysos/service/extension_updates.dart';
+import 'package:dionysos/service/extension_catalog.dart';
 import 'package:dionysos/utils/design_tokens.dart';
-import 'package:dionysos/utils/dispose_after_frame.dart';
 import 'package:dionysos/utils/file_utils.dart';
 import 'package:dionysos/utils/log.dart';
-import 'package:dionysos/utils/observer.dart';
+import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
+import 'package:dionysos/utils/time.dart';
 import 'package:dionysos/utils/toast.dart';
-import 'package:dionysos/utils/version.dart';
+import 'package:dionysos/views/extension/extension_filter_bar.dart';
 import 'package:dionysos/views/extension/extension_meta.dart';
 import 'package:dionysos/views/extension/permission_dialog.dart';
 import 'package:dionysos/widgets/buttons/iconbutton.dart';
+import 'package:dionysos/widgets/buttons/switch.dart';
 import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/container/listtile.dart';
 import 'package:dionysos/widgets/dialog.dart';
 import 'package:dionysos/widgets/dion_textbox.dart';
-import 'package:dionysos/widgets/dynamic_grid.dart';
+import 'package:dionysos/widgets/drawer.dart';
 import 'package:dionysos/widgets/errordisplay.dart';
 import 'package:dionysos/widgets/image.dart';
+import 'package:dionysos/widgets/popupmenu.dart';
 import 'package:dionysos/widgets/progress.dart';
 import 'package:dionysos/widgets/scaffold.dart';
-import 'package:dionysos/widgets/tabbar.dart';
 import 'package:dionysos/widgets/text_scroll.dart';
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart'
-    show ConstrainedBox, FilterChip, Icons, Tooltip, showDialog;
+import 'package:flutter/material.dart' show Icons, Tooltip, showDialog;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_dispose_scope/flutter_dispose_scope.dart';
 import 'package:go_router/go_router.dart';
-import 'package:inline_result/inline_result.dart';
 
 class ExtensionManager extends StatefulWidget {
   const ExtensionManager({super.key});
@@ -42,876 +42,793 @@ class ExtensionManager extends StatefulWidget {
   _ExtensionManagerState createState() => _ExtensionManagerState();
 }
 
-class _ExtensionManagerState extends State<ExtensionManager> {
-  bool loading = false;
-  Object? error;
-
-  @override
-  Widget build(BuildContext context) {
-    if (error != null) {
-      return NavScaff(
-        title: const DionTextScroll('Manage Extensions'),
-        destination: homedestinations,
-        child: Center(
-          child: ErrorDisplay(
-            e: error,
-            actions: [
-              ErrorAction(
-                label: 'Reload',
-                onTap: () {
-                  setState(() {
-                    error = null;
-                  });
-                },
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-    final sourceExt = locate<src.ExtensionService>();
-
-    return NavScaff(
-      title: const DionTextScroll('Manage Extensions'),
-      actions: [
-        ValueListenableBuilder<bool>(
-          valueListenable: locate<ExtensionUpdateService>().checking,
-          builder: (context, checking, _) => DionIconbutton(
-            tooltip: 'Check for Updates',
-            onPressed: checking
-                ? null
-                : () => locate<ExtensionUpdateService>().checkNow(),
-            icon: checking
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: DionProgressBar(),
-                  )
-                : const Icon(Icons.update),
-          ),
-        ),
-        DionIconbutton(
-          tooltip: 'Refresh Installed',
-          onPressed: () async {
-            setState(() {
-              loading = true;
-            });
-            try {
-              await sourceExt.reload();
-            } catch (e, stack) {
-              logger.e(e, stackTrace: stack);
-              error = e;
-            }
-            if (!mounted) {
-              return;
-            }
-            setState(() {
-              loading = false;
-            });
-          },
-          icon: const Icon(Icons.refresh),
-        ),
-        DionIconbutton(
-          tooltip: 'Add Repository',
-          onPressed: () async {
-            await showAddRepositoryDialog(context);
-            if (mounted) {
-              setState(() {});
-            }
-          },
-          icon: const Icon(Icons.add_link),
-        ),
-        DionIconbutton(
-          tooltip: 'Install from File',
-          onPressed: () async {
-            const XTypeGroup typeGroup = XTypeGroup(
-              label: 'Extensions',
-              extensions: <String>['js', 'apk'],
-            );
-            final List<XFile> files;
-            try {
-              files = await openFiles(
-                acceptedTypeGroups: <XTypeGroup>[typeGroup],
-              );
-            } catch (e, stack) {
-              logger.e(
-                'Failed to open extension file picker',
-                error: e,
-                stackTrace: stack,
-              );
-              return;
-            }
-            if (files.isEmpty) {
-              return;
-            }
-            if (mounted) {
-              setState(() {
-                loading = true;
-              });
-            }
-            final updateService = locate<ExtensionUpdateService>();
-            var installedCount = 0;
-            var updatedCount = 0;
-            final failedFiles = <String>[];
-            for (final xfile in files) {
-              final known = sourceExt.getExtensions().toSet();
-              try {
-                await sourceExt.install(File(xfile.path).fileURL);
-                final added = sourceExt
-                    .getExtensions()
-                    .where((e) => !known.contains(e))
-                    .toList();
-                // Installing over an existing extension swaps the instance
-                // but keeps its id, so an id that was already present means
-                // the file updated that extension instead of adding one.
-                final newExt = added.isEmpty ? null : added.first;
-                final isUpdate =
-                    newExt != null &&
-                    known.any((e) => e.data.id == newExt.data.id);
-                if (isUpdate) {
-                  updatedCount++;
-                } else {
-                  installedCount++;
-                }
-                final pending = newExt == null
-                    ? null
-                    : updateService.updates.value[newExt.data.id];
-                if (newExt != null &&
-                    pending != null &&
-                    parseVersion(pending.version) <= newExt.version) {
-                  updateService.markUpdated(newExt.data.id);
-                }
-              } catch (e, stack) {
-                logger.e(
-                  'Failed to install extension from ${xfile.path}',
-                  error: e,
-                  stackTrace: stack,
-                );
-                failedFiles.add(xfile.name);
-              }
-            }
-            if (mounted) {
-              setState(() {
-                loading = false;
-              });
-            }
-            _showFileInstallToast(
-              fileNames: files.map((f) => f.name).toList(),
-              installedCount: installedCount,
-              updatedCount: updatedCount,
-              failedFiles: failedFiles,
-            );
-          },
-          icon: const Icon(Icons.install_desktop),
-        ),
-      ],
-      destination: homedestinations,
-      // Overlaid rather than swapped in, so the tabs keep their state.
-      child: Stack(
-        children: [
-          DionTabBar(
-            tabs: [
-              DionTab(
-                child: const ExtensionList(),
-                tab: const Text('Installed').paddingAll(6),
-              ),
-              DionTab(
-                child: const ExtensionCatalog(),
-                tab: const Text('Available').paddingAll(6),
-              ),
-            ],
-          ),
-          if (loading)
-            const Positioned.fill(
-              child: AbsorbPointer(child: Center(child: DionProgressBar())),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class ExtensionList extends StatefulWidget {
-  const ExtensionList({super.key});
-
-  @override
-  State<ExtensionList> createState() => _ExtensionListState();
-}
-
-class _ExtensionListState extends State<ExtensionList>
+class _ExtensionManagerState extends State<ExtensionManager>
     with StateDisposeScopeMixin {
-  late final TextEditingController _searchController = TextEditingController()
-    ..disposedBy(scope);
-
-  ExtensionFilters _filters = const ExtensionFilters();
-
-  void _setFilters(ExtensionFilters next) {
-    setState(() {
-      _filters = next;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final sourceExt = locate<src.ExtensionService>();
-    final updateService = locate<ExtensionUpdateService>();
-    return ListenableBuilder(
-      listenable: sourceExt,
-      builder: (context, child) {
-        if (sourceExt.loading) {
-          return const Center(child: DionProgressBar());
-        }
-        final all = sourceExt.getExtensions().toList(growable: false);
-        return ValueListenableBuilder<Map<String, src.RemoteExtension>>(
-          valueListenable: updateService.updates,
-          builder: (context, updateMap, _) {
-            final exts = all
-                .where(_filters.matchesInstalled)
-                .toList(growable: false);
-            return Column(
-              children: [
-                ExtensionFilterBar(
-                  searchController: _searchController,
-                  searchHint: 'Search installed extensions',
-                  filters: _filters,
-                  languageOptions: {for (final e in all) ...e.data.lang},
-                  onChanged: _setFilters,
-                ),
-                Expanded(
-                  child: exts.isEmpty
-                      ? Center(
-                          child: Text(
-                            all.isEmpty
-                                ? 'No extensions installed'
-                                : 'No extensions match the current filters',
-                          ),
-                        )
-                      : ListView.builder(
-                          itemCount: exts.length,
-                          itemBuilder: (context, i) {
-                            final ext = exts[i];
-                            final update = updateMap[ext.id];
-                            return ListenableBuilder(
-                              listenable: ext,
-                              builder: (context, child) => DionListTile(
-                                leading: SizedBox(
-                                  width: 40,
-                                  height: 40,
-                                  child: Stack(
-                                    children: [
-                                      Center(
-                                        child: DionImage(
-                                          imageUrl: ext.data.icon,
-                                          width: 30,
-                                          height: 30,
-                                          errorWidget: const Icon(
-                                            Icons.image,
-                                            size: 30,
-                                          ),
-                                        ),
-                                      ),
-                                      if (ext.loading) const DionProgressBar(),
-                                    ],
-                                  ),
-                                ),
-                                title: Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        ext.name,
-                                        style: context.titleMedium?.copyWith(
-                                          color: ext.isenabled
-                                              ? context
-                                                    .theme
-                                                    .colorScheme
-                                                    .primary
-                                              : context.textTertiary,
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: DionSpacing.sm),
-                                    Text(
-                                      'v${ext.data.version}',
-                                      style: context.bodySmall?.copyWith(
-                                        color: context
-                                            .theme
-                                            .colorScheme
-                                            .onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                onTap: () => ext.toggle(),
-                                onLongTap: () =>
-                                    context.push('/extension/${ext.data.id}'),
-                                subtitle: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    ExtensionMetaChips(
-                                      kinds: ext.extensionKinds,
-                                      mediaTypes: ext.data.mediaType,
-                                      nsfw: ext.data.nsfw,
-                                      languages: ext.data.lang,
-                                      iconOnlyKinds: true,
-                                      maxLanguages: 3,
-                                    ),
-                                    if (update != null)
-                                      Text(
-                                        'Update available: v${update.version}',
-                                        style: const TextStyle(
-                                          color: DionColors.success,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                trailing: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    if (update != null)
-                                      DionIconbutton(
-                                        tooltip: 'Update',
-                                        icon: const Icon(
-                                          Icons.system_update_alt,
-                                          color: DionColors.success,
-                                        ),
-                                        // Same consent as installing from
-                                        // the catalog when the update asks
-                                        // for new permissions.
-                                        onPressed: () async {
-                                          final installed =
-                                              await _installReportingFailure(
-                                                context,
-                                                extension: update,
-                                                installed: ext,
-                                              );
-                                          if (installed) {
-                                            updateService.markUpdated(ext.id);
-                                          }
-                                        },
-                                      ),
-                                    DionIconbutton(
-                                      tooltip: 'Uninstall',
-                                      icon: const Icon(
-                                        Icons.delete_outline,
-                                        color: DionColors.error,
-                                      ),
-                                      onPressed: () =>
-                                          _uninstall(context, sourceExt, ext),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-}
-
-/// Per-repository resolution so the catalog can show, for every configured
-/// repo, whether it is still loading, loaded, or failed (retryable by
-/// tapping its chip).
-sealed class _RepoResolution {
-  final String url;
-  const _RepoResolution(this.url);
-}
-
-class _RepoLoading extends _RepoResolution {
-  const _RepoLoading(super.url);
-}
-
-class _RepoReady extends _RepoResolution {
-  final src.RemoteExtensionRepo repo;
-  const _RepoReady(super.url, this.repo);
-
-  String get label => repo.data.name.isNotEmpty ? repo.data.name : url;
-}
-
-class _RepoFailed extends _RepoResolution {
-  final Object error;
-  const _RepoFailed(super.url, this.error);
-
-  @override
-  String toString() =>
-      'RepoFailed(url: $url, error: ${error.toString().split('\n').first})';
-}
-
-class ExtensionCatalog extends StatefulWidget {
-  const ExtensionCatalog({super.key});
-
-  @override
-  State<ExtensionCatalog> createState() => _ExtensionCatalogState();
-}
-
-class _ExtensionCatalogState extends State<ExtensionCatalog>
-    with StateDisposeScopeMixin {
-  Map<String, _RepoResolution> _repos = {};
-  int _resolveGeneration = 0;
-
-  String? _selectedRepoUrl;
-
-  bool _updatesOnly = false;
-
-  ExtensionFilters _filters = const ExtensionFilters();
-
-  late final TextEditingController _searchController = TextEditingController()
-    ..disposedBy(scope);
-
-  DataSourceController<src.RemoteExtension>? _controller;
-
-  bool get _hasPending => _repos.values.any((r) => r is _RepoLoading);
-
-  bool get _hasReady => _repos.values.any((r) => r is _RepoReady);
-
-  bool get _hasFailed => _repos.values.any((r) => r is _RepoFailed);
+  final _extensions = locate<src.ExtensionService>();
+  final _catalog = locate<ExtensionCatalogService>();
+  late final _searchController = TextEditingController()..disposedBy(scope);
+  late final _filters = ValueNotifier(
+    ExtensionFilters(showNsfw: settings.extension.showNsfw.value),
+  )..disposedBy(scope);
+  late final Listenable _changes = Listenable.merge([
+    _extensions,
+    _catalog,
+    _filters,
+  ]);
+  bool _busy = false;
+  Object? _error;
 
   @override
   void initState() {
     super.initState();
-    Observer(
-      _resolveAll,
-      settings.extension.repositories,
-      callOnInit: false,
-    ).disposedBy(scope);
-    _resolveAll();
-  }
-
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  Future<void> _resolveAll() async {
-    final urls = settings.extension.repositories.value;
-    final generation = ++_resolveGeneration;
-    setState(() {
-      _repos = {for (final url in urls) url: _RepoLoading(url)};
-      if (_selectedRepoUrl != null && !urls.contains(_selectedRepoUrl)) {
-        _selectedRepoUrl = null;
-      }
-      _rebuildController();
-    });
-    for (final url in urls) {
-      // Unawaited on purpose: each repo resolves independently and updates
-      // its own chip; the generation guard drops stale results.
-      _resolveOne(url, generation);
-    }
-  }
-
-  Future<void> _resolveOne(String url, int generation) async {
-    final sourceExt = locate<src.ExtensionService>();
-    setState(() {
-      _repos[url] = _RepoLoading(url);
-    });
-    try {
-      final repo = await sourceExt.getRepo(url);
-      if (!mounted || generation != _resolveGeneration) {
-        return;
-      }
-      setState(() {
-        _repos[url] = _RepoReady(url, repo);
-        _rebuildController();
-      });
-    } catch (e, stack) {
-      logger.e('Failed to load repo $url', error: e, stackTrace: stack);
-      if (!mounted || generation != _resolveGeneration) {
-        return;
-      }
-      // No controller rebuild: the set of contributing repos is unchanged,
-      // so already-loaded catalog pages must survive the failure.
-      setState(() {
-        _repos[url] = _RepoFailed(url, e);
-      });
-    }
-  }
-
-  void _rebuildController() {
-    disposeAfterFrame(_controller);
-    _controller = null;
-    if (_updatesOnly) {
-      return;
-    }
-    final ready = _repos.values
-        .whereType<_RepoReady>()
-        .where((r) => _selectedRepoUrl == null || r.url == _selectedRepoUrl)
-        .toList(growable: false);
-    final sources = ready.map((r) {
-      final source = r.repo.adapter.getRepoDataSource(r.repo.data);
-      source.name = r.label;
-      return source;
-    }).toList();
-    if (sources.isEmpty) {
-      return;
-    }
-    _controller = DataSourceController<src.RemoteExtension>(sources);
+    unawaited(_catalog.ensureFresh());
   }
 
   void _setFilters(ExtensionFilters next) {
-    setState(() {
-      _filters = next;
-    });
+    _filters.value = next;
+    settings.extension.showNsfw.value = next.showNsfw;
   }
 
-  /// Languages currently on offer, gathered from the catalog items loaded so
-  /// far (or the pending updates when the updates-only filter is active).
-  Set<String> _availableLanguages() {
-    final updateService = locate<ExtensionUpdateService>();
-    if (_updatesOnly) {
-      return {for (final e in updateService.updates.value.values) ...e.lang};
-    }
-    final langs = <String>{};
-    final items = _controller?.items;
-    if (items != null) {
-      for (final item in items) {
-        langs.addAll(
-          item.fold(
-            onSuccess: (e) => e.lang,
-            onFailure: (_, _) => const <String>[],
-          ),
-        );
-      }
-    }
-    return langs;
+  void _clearFilters() {
+    _searchController.clear();
+    _setFilters(_filters.value.cleared());
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final repos = settings.extension.repositories.value;
-    if (repos.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('No repositories configured'),
-            const SizedBox(height: DionSpacing.lg),
-            DionTextbutton(
-              // The repositories listener on this state re-resolves when the
-              // dialog adds a repo, so nothing else is needed here.
-              onPressed: () => showAddRepositoryDialog(context),
-              child: const Text('Add Repository'),
-            ),
-          ],
-        ),
+  List<ExtensionListing> _buildListings() => buildExtensionListings(
+    installed: _extensions.getExtensions(),
+    repos: _catalog.repos,
+    preferredRepoUrls: _filters.value.repoUrls,
+  );
+
+  ExtensionFilterOptions _buildOptions(List<ExtensionListing> listings) =>
+      ExtensionFilterOptions(
+        filters: _filters.value,
+        listings: listings,
+        repos: _catalog.repos,
+        onChanged: _setFilters,
       );
-    }
 
-    // Every repo failed and none is pending: nothing can be shown, offer a
-    // global retry. Partial failures stay visible as failed chips instead.
-    if (_hasFailed && !_hasReady && !_hasPending) {
-      final failedUrls = _repos.values
-          .whereType<_RepoFailed>()
-          .map((r) => r.url)
-          .join(', ');
-      return Column(
-        children: [
-          _buildFilterBar(),
-          Expanded(
-            child: ErrorDisplay(
-              e: Exception('Failed to load repositories: $failedUrls'),
-              logError: false,
-              actions: [ErrorAction(label: 'Retry', onTap: _resolveAll)],
-            ),
-          ),
-        ],
-      );
-    }
-
-    return Column(
-      children: [
-        _buildFilterBar(),
-        Expanded(child: _buildBody()),
-      ],
-    );
-  }
-
-  Widget _buildFilterBar() {
-    final updateService = locate<ExtensionUpdateService>();
-    return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: DionSpacing.sm,
-        vertical: DionSpacing.xs,
+  void _openFilterSheet() {
+    showDionDrawer<void>(
+      context: context,
+      title: const Text('Filters'),
+      trailing: DionTextbutton(
+        type: ButtonType.ghost,
+        onPressed: _clearFilters,
+        child: const Text('Clear'),
       ),
-      child: Column(
-        children: [
-          ExtensionFilterBar(
-            searchController: _searchController,
-            searchHint: 'Search available extensions',
-            filters: _filters,
-            languageOptions: _availableLanguages(),
-            onChanged: _setFilters,
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(top: DionSpacing.xs),
-            child: Row(
-              children: [
-                _repoChipAll(),
-                for (final r in _repos.values) _repoChip(context, r),
-              ],
-            ),
-          ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(top: 2),
-            child: ValueListenableBuilder<Map<String, src.RemoteExtension>>(
-              valueListenable: updateService.updates,
-              builder: (context, updateMap, _) {
-                final updateCount = updateMap.length;
-                return Row(
-                  children: [
-                    FilterChip(
-                      label: Text(
-                        updateCount > 0 ? 'Updates ($updateCount)' : 'Updates',
-                      ),
-                      showCheckmark: false,
-                      selected: _updatesOnly,
-                      onSelected: (selected) {
-                        setState(() {
-                          _updatesOnly = selected;
-                          _rebuildController();
-                        });
-                      },
-                    ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _repoChipAll() {
-    return Padding(
-      padding: const EdgeInsets.only(right: DionSpacing.sm),
-      child: FilterChip(
-        label: const Text('All repositories'),
-        showCheckmark: false,
-        selected: _selectedRepoUrl == null,
-        onSelected: (_) {
-          setState(() {
-            _selectedRepoUrl = null;
-            _rebuildController();
-          });
+      builder: (context) => ListenableBuilder(
+        listenable: _changes,
+        builder: (context, _) {
+          final listings = _buildListings();
+          return ExtensionFilterSheet(
+            options: _buildOptions(listings),
+            resultCount: listings.where(_filters.value.matches).length,
+          );
         },
       ),
     );
   }
 
-  Widget _repoChip(BuildContext context, _RepoResolution r) {
-    return Padding(
-      padding: const EdgeInsets.only(right: DionSpacing.sm),
-      child: switch (r) {
-        final _RepoReady ready => FilterChip(
-          selected: _selectedRepoUrl == ready.url,
-          showCheckmark: false,
-          avatar: const Icon(Icons.check_circle_outline, size: 18),
-          label: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 220),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+  Future<void> _reloadInstalled() async {
+    try {
+      await _extensions.reload();
+    } catch (e, stack) {
+      logger.e(
+        'Failed to reload installed extensions',
+        error: e,
+        stackTrace: stack,
+      );
+      safeSetState(() => _error = e);
+    }
+  }
+
+  Future<void> _installFromFiles() async {
+    final List<XFile> files;
+    try {
+      files = await openFiles(
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'Extensions', extensions: ['js', 'apk']),
+        ],
+      );
+    } catch (e, stack) {
+      logger.e(
+        'Failed to open extension file picker',
+        error: e,
+        stackTrace: stack,
+      );
+      return;
+    }
+    if (files.isEmpty) return;
+    safeSetState(() => _busy = true);
+    var installedCount = 0;
+    var updatedCount = 0;
+    final failedFiles = <String>[];
+    for (final file in files) {
+      final knownExtensions = _extensions.getExtensions().toSet();
+      final knownIds = {for (final known in knownExtensions) known.id};
+      try {
+        await _extensions.install(File(file.path).fileURL);
+        final added = _extensions
+            .getExtensions()
+            .where((extension) => !knownExtensions.contains(extension))
+            .firstOrNull;
+        if (added != null && knownIds.contains(added.id)) {
+          updatedCount++;
+        } else {
+          installedCount++;
+        }
+      } catch (e, stack) {
+        logger.e(
+          'Failed to install extension from ${file.path}',
+          error: e,
+          stackTrace: stack,
+        );
+        failedFiles.add(file.name);
+      }
+    }
+    safeSetState(() => _busy = false);
+    _showFileInstallToast(
+      fileNames: files.map((file) => file.name).toList(),
+      installedCount: installedCount,
+      updatedCount: updatedCount,
+      failedFiles: failedFiles,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final error = _error;
+    return NavScaff(
+      title: const DionTextScroll('Extensions'),
+      actions: [
+        const _CatalogStatus(),
+        DionPopupMenu(
+          items: [
+            DionPopupMenuItem(
+              label: const Text('Add repository'),
+              icon: Icons.add_link,
+              onTap: () => showAddRepositoryDialog(context),
+            ),
+            DionPopupMenuItem(
+              label: const Text('Install from file'),
+              icon: Icons.install_desktop,
+              onTap: _installFromFiles,
+            ),
+            DionPopupMenuItem(
+              label: const Text('Reload installed'),
+              icon: Icons.refresh,
+              onTap: _reloadInstalled,
+            ),
+          ],
+          child: const _AddButtonLabel(),
+        ),
+      ],
+      destination: homedestinations,
+      child: error != null
+          ? Center(
+              child: ErrorDisplay(
+                e: error,
+                actions: [
+                  ErrorAction(
+                    label: 'Reload',
+                    onTap: () {
+                      setState(() => _error = null);
+                      _reloadInstalled();
+                    },
+                  ),
+                ],
+              ),
+            )
+          : Stack(
               children: [
-                Flexible(
-                  child: Text(ready.label, overflow: TextOverflow.ellipsis),
+                ListenableBuilder(
+                  listenable: _changes,
+                  builder: (context, _) => _buildContent(),
                 ),
-                Text(
-                  ' (${ready.repo.adapter.name})',
-                  style: context.bodySmall?.copyWith(
-                    color: context.theme.colorScheme.onSurfaceVariant,
+                if (_busy)
+                  const Positioned.fill(
+                    child: AbsorbPointer(
+                      child: Center(child: DionProgressBar()),
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildContent() {
+    if (_extensions.loading) {
+      return const Center(child: DionProgressBar());
+    }
+    final filters = _filters.value;
+    final listings = _buildListings();
+    final visible = listings.where(filters.matches).toList(growable: false);
+    final updates = <(src.Extension, src.RemoteExtension)>[];
+    final installed = <src.Extension>[];
+    final available = <ExtensionListing>[];
+    for (final listing in visible) {
+      final extension = listing.installed;
+      if (extension == null) {
+        available.add(listing);
+        continue;
+      }
+      final update = _catalog.updateFor(extension);
+      if (update == null) {
+        installed.add(extension);
+      } else {
+        updates.add((extension, update));
+      }
+    }
+    return Column(
+      children: [
+        ExtensionFilterBar(
+          searchController: _searchController,
+          filters: filters,
+          options: _buildOptions(listings),
+          onChanged: _setFilters,
+          onOpenSheet: _openFilterSheet,
+        ).paddingSymmetric(
+          horizontal: DionSpacing.lg,
+          vertical: DionSpacing.sm,
+        ),
+        Expanded(
+          child: CustomScrollView(
+            slivers: [
+              if (updates.isNotEmpty) ...[
+                _SectionHeader(
+                  title: 'Updates',
+                  count: updates.length,
+                  action: updates.length < 2
+                      ? null
+                      : DionTextbutton(
+                          type: ButtonType.elevated,
+                          onPressed: () => _updateAll(updates),
+                          child: const Text('Update all'),
+                        ),
+                ),
+                SliverList.builder(
+                  itemCount: updates.length,
+                  itemBuilder: (context, index) {
+                    final (extension, update) = updates[index];
+                    return InstalledExtensionTile(
+                      key: ValueKey(extension.id),
+                      extension: extension,
+                      update: update,
+                    );
+                  },
+                ),
+              ],
+              if (installed.isNotEmpty) ...[
+                _SectionHeader(title: 'Installed', count: installed.length),
+                SliverList.builder(
+                  itemCount: installed.length,
+                  itemBuilder: (context, index) => InstalledExtensionTile(
+                    key: ValueKey(installed[index].id),
+                    extension: installed[index],
                   ),
                 ),
               ],
-            ),
-          ),
-          onSelected: (selected) {
-            setState(() {
-              _selectedRepoUrl = selected ? ready.url : null;
-              _rebuildController();
-            });
-          },
-        ),
-        _RepoLoading() => Tooltip(
-          message: 'Loading ${r.url}',
-          child: FilterChip(
-            avatar: const SizedBox(
-              width: 14,
-              height: 14,
-              child: DionProgressBar(),
-            ),
-            label: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 160),
-              child: Text(r.url, overflow: TextOverflow.ellipsis),
-            ),
-            onSelected: null,
-          ),
-        ),
-        final _RepoFailed failed => Tooltip(
-          message: 'Failed to load($failed). Tap to retry.',
-          child: FilterChip(
-            avatar: Icon(
-              Icons.error_outline,
-              size: 18,
-              color: context.theme.colorScheme.error,
-            ),
-            label: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 160),
-              child: Text(failed.url, overflow: TextOverflow.ellipsis),
-            ),
-            onSelected: (_) => _resolveOne(failed.url, _resolveGeneration),
+              if (available.isNotEmpty) ...[
+                _SectionHeader(title: 'Available', count: available.length),
+                SliverList.builder(
+                  itemCount: available.length,
+                  itemBuilder: (context, index) => AvailableExtensionTile(
+                    key: ValueKey(available[index].id),
+                    listing: available[index],
+                  ),
+                ),
+              ],
+              SliverToBoxAdapter(
+                child: _CatalogFooter(
+                  catalog: _catalog,
+                  hasAvailable: available.isNotEmpty,
+                  hasResults: visible.isNotEmpty,
+                  onClearFilters:
+                      filters.selectionCount > 0 || filters.query.isNotEmpty
+                      ? _clearFilters
+                      : null,
+                ),
+              ),
+            ],
           ),
         ),
-      },
+      ],
     );
   }
+}
 
-  Widget _buildBody() {
-    if (_updatesOnly) {
-      return _buildUpdatesList();
-    }
-    final controller = _controller;
-    if (controller == null) {
-      return Center(
-        child: _hasPending
-            ? const DionProgressBar()
-            : const Text('No extensions found'),
-      );
-    }
-    return DynamicList<src.RemoteExtension>(
-      key: ValueKey(_selectedRepoUrl),
-      showDataSources: false,
-      controller: controller,
-      filter: _filters.matchesRemote,
-      itemBuilder: (context, item) => RemoteExtensionTile(extension: item),
+class _AddButtonLabel extends StatelessWidget {
+  const _AddButtonLabel();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.theme.colorScheme.primary;
+    return Semantics(
+      button: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: DionSpacing.xs,
+        children: [
+          Icon(Icons.add, size: 20, color: color),
+          Text('Add', style: DionTypography.labelLarge(color)),
+        ],
+      ).paddingSymmetric(horizontal: DionSpacing.lg, vertical: DionSpacing.md),
     );
   }
+}
 
-  Widget _buildUpdatesList() {
-    final updateService = locate<ExtensionUpdateService>();
-    return ValueListenableBuilder<Map<String, src.RemoteExtension>>(
-      valueListenable: updateService.updates,
-      builder: (context, updateMap, _) {
-        final entries = updateMap.values.where(_filters.matchesRemote).toList();
-        if (entries.isEmpty) {
-          return Center(
-            child: Text(
-              updateMap.isEmpty
-                  ? 'No updates available'
-                  : 'No updates match the current filters',
+class _CatalogStatus extends StatefulWidget {
+  const _CatalogStatus();
+
+  @override
+  State<_CatalogStatus> createState() => _CatalogStatusState();
+}
+
+class _CatalogStatusState extends State<_CatalogStatus>
+    with StateDisposeScopeMixin {
+  @override
+  void initState() {
+    super.initState();
+    Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => safeSetState(),
+    ).disposedBy(scope);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final catalog = locate<ExtensionCatalogService>();
+    return ListenableBuilder(
+      listenable: catalog,
+      builder: (context, _) {
+        final lastChecked = catalog.lastChecked;
+        final status = catalog.loading
+            ? 'Checking…'
+            : lastChecked == null
+            ? null
+            : 'Checked ${lastChecked.formatrelative()}';
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (status != null && !context.isCompactWindow)
+              Text(
+                status,
+                style: DionTypography.bodySmall(context.textSecondary),
+              ),
+            DionIconbutton(
+              tooltip: context.isCompactWindow && status != null
+                  ? 'Check for updates ($status)'
+                  : 'Check for updates',
+              onPressed: catalog.loading ? null : catalog.refresh,
+              icon: catalog.loading
+                  ? const DionProgressBar(size: 18)
+                  : const Icon(Icons.refresh),
             ),
-          );
-        }
-        return ListView.builder(
-          itemCount: entries.length,
-          itemBuilder: (context, i) =>
-              RemoteExtensionTile(extension: entries[i]),
+          ],
         );
       },
     );
   }
 }
 
-class RemoteExtensionTile extends StatelessWidget {
-  final src.RemoteExtension extension;
-  const RemoteExtensionTile({super.key, required this.extension});
+class _SectionHeader extends StatelessWidget {
+  final String title;
+  final int count;
+  final Widget? action;
+
+  const _SectionHeader({required this.title, required this.count, this.action});
 
   @override
   Widget build(BuildContext context) {
-    final sourceExt = locate<src.ExtensionService>();
-    final updateService = locate<ExtensionUpdateService>();
-    return ListenableBuilder(
-      listenable: sourceExt,
-      builder: (context, _) {
-        final installed = sourceExt.tryGetExtension(extension.id);
-        final canUpdate =
-            installed != null &&
-            parseVersion(extension.version) > installed.version;
-
-        return DionListTile(
-          leading: SizedBox(
-            width: 40,
-            height: 40,
-            child: DionImage.fromLink(
-              link: extension.cover,
-              width: 40,
-              height: 40,
-              errorWidget: const Icon(Icons.extension),
-            ),
-          ),
-          title: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  extension.name,
-                  style: context.titleMedium,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              const SizedBox(width: DionSpacing.sm),
-              Text(
-                'v${extension.version}',
-                style: context.bodySmall?.copyWith(
-                  color: context.theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-              if (!extension.compatible)
+    return SliverToBoxAdapter(
+      child:
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
+            child: Row(
+              spacing: DionSpacing.sm,
+              children: [
                 Text(
-                  'Incompatible',
-                  style: context.bodySmall?.copyWith(
-                    color: context.theme.colorScheme.error,
-                  ),
-                ).paddingOnly(left: DionSpacing.sm),
-            ],
+                  title,
+                  style: DionTypography.titleSmall(context.textPrimary),
+                ),
+                Text(
+                  '$count',
+                  style: DionTypography.bodySmall(context.textTertiary),
+                ),
+                const Spacer(),
+                ?action,
+              ],
+            ),
+          ).paddingOnly(
+            left: DionSpacing.lg,
+            right: DionSpacing.lg,
+            top: DionSpacing.md,
           ),
-          subtitle: ExtensionMetaChips(
-            kinds: extension.extensionKinds,
-            mediaTypes: extension.mediaType,
-            nsfw: extension.nsfw,
-            languages: extension.lang,
-            iconOnlyKinds: true,
-            maxLanguages: 3,
-          ),
-          trailing: installed == null
-              ? DionIconbutton(
-                  tooltip: 'Install',
-                  icon: const Icon(Icons.download),
-                  onPressed: () async {
-                    if (await _installReportingFailure(
-                      context,
-                      extension: extension,
-                    )) {
-                      updateService.markUpdated(extension.id);
-                    }
-                  },
-                )
-              : canUpdate
-              ? DionIconbutton(
-                  tooltip: 'Update',
-                  icon: const Icon(Icons.update),
-                  onPressed: () async {
-                    if (await _installReportingFailure(
-                      context,
-                      extension: extension,
-                      installed: installed,
-                    )) {
-                      updateService.markUpdated(extension.id);
-                    }
-                  },
-                )
-              : const Icon(Icons.check, color: DionColors.success),
-        );
-      },
     );
   }
+}
+
+class _CatalogFooter extends StatelessWidget {
+  final ExtensionCatalogService catalog;
+  final bool hasAvailable;
+  final bool hasResults;
+  final VoidCallback? onClearFilters;
+
+  const _CatalogFooter({
+    required this.catalog,
+    required this.hasAvailable,
+    required this.hasResults,
+    required this.onClearFilters,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final onClearFilters = this.onClearFilters;
+    return Column(
+      spacing: DionSpacing.md,
+      children: [
+        for (final repo in catalog.repos)
+          if (repo.error != null)
+            _FailedRepoNotice(repo: repo, onRetry: catalog.retry),
+        if (catalog.repos.isEmpty) ...[
+          const Text('Add a repository to find more extensions'),
+          DionTextbutton(
+            onPressed: () => showAddRepositoryDialog(context),
+            child: const Text('Add repository'),
+          ),
+        ] else if (catalog.loading && !hasAvailable)
+          const DionProgressBar()
+        else if (!hasResults && onClearFilters != null) ...[
+          const Text('No extensions match these filters'),
+          DionTextbutton(
+            type: ButtonType.elevated,
+            onPressed: onClearFilters,
+            child: const Text('Clear filters'),
+          ),
+        ],
+      ],
+    ).paddingSymmetric(horizontal: DionSpacing.lg, vertical: DionSpacing.xl);
+  }
+}
+
+class _FailedRepoNotice extends StatelessWidget {
+  final CatalogRepo repo;
+  final Future<void> Function(String url) onRetry;
+
+  const _FailedRepoNotice({required this.repo, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      spacing: DionSpacing.sm,
+      children: [
+        Icon(
+          Icons.error_outline,
+          size: 20,
+          color: context.theme.colorScheme.error,
+        ),
+        Expanded(child: Text("Couldn't load ${repo.label}")),
+        DionTextbutton(
+          type: ButtonType.ghost,
+          onPressed: () => showErrorPopup(context, e: repo.error!),
+          child: const Text('Details'),
+        ),
+        DionTextbutton(
+          type: ButtonType.elevated,
+          onPressed: () => onRetry(repo.url),
+          child: const Text('Retry'),
+        ),
+      ],
+    );
+  }
+}
+
+class _ExtensionTitle extends StatelessWidget {
+  final String name;
+  final String version;
+  final bool enabled;
+
+  const _ExtensionTitle({
+    required this.name,
+    required this.version,
+    this.enabled = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: DionSpacing.sm,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          name,
+          style: DionTypography.titleSmall(
+            enabled ? context.textPrimary : context.textTertiary,
+          ),
+        ),
+        Text(
+          'v$version',
+          style: DionTypography.bodySmall(context.textTertiary),
+        ),
+      ],
+    );
+  }
+}
+
+class _ExtensionDetails extends StatelessWidget {
+  final ExtensionListing listing;
+  final String? repoLabel;
+  final String? notice;
+  final Color? noticeColor;
+  final Widget? action;
+
+  const _ExtensionDetails({
+    required this.listing,
+    this.repoLabel,
+    this.notice,
+    this.noticeColor,
+    this.action,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DionTypography.bodySmall(context.textSecondary);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: DionSpacing.md,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (listing.purposes.isNotEmpty)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: DionSpacing.xs,
+                children: [
+                  for (final purpose in listing.purposes)
+                    Tooltip(
+                      message: purpose.label,
+                      child: Icon(
+                        purpose.icon,
+                        size: 16,
+                        color: context.textSecondary,
+                      ),
+                    ),
+                ],
+              ),
+            if (listing.nsfw)
+              Text(
+                '18+',
+                style: DionTypography.bodySmall(
+                  context.theme.colorScheme.error,
+                ),
+              ),
+            if (listing.languageSummary.isNotEmpty)
+              Text(listing.languageSummary, style: style),
+            if (repoLabel != null) Text(repoLabel!, style: style),
+          ],
+        ),
+        if (notice != null)
+          Text(
+            notice!,
+            style: DionTypography.bodySmall(
+              noticeColor ?? context.textSecondary,
+            ),
+          ),
+        if (action != null) action!.paddingOnly(top: DionSpacing.xs),
+      ],
+    );
+  }
+}
+
+class InstalledExtensionTile extends StatefulWidget {
+  final src.Extension extension;
+  final src.RemoteExtension? update;
+
+  const InstalledExtensionTile({
+    super.key,
+    required this.extension,
+    this.update,
+  });
+
+  @override
+  State<InstalledExtensionTile> createState() => _InstalledExtensionTileState();
+}
+
+class _InstalledExtensionTileState extends State<InstalledExtensionTile> {
+  List<src.Permission> _newPermissions = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadNewPermissions();
+  }
+
+  @override
+  void didUpdateWidget(InstalledExtensionTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.update != widget.update ||
+        oldWidget.extension != widget.extension) {
+      _newPermissions = const [];
+      _loadNewPermissions();
+    }
+  }
+
+  Future<void> _loadNewPermissions() async {
+    final update = widget.update;
+    if (update == null) return;
+    try {
+      final permissions = await src.newlyDeclaredPermissions(
+        update,
+        widget.extension,
+      );
+      if (update != widget.update) return;
+      safeSetState(() => _newPermissions = permissions);
+    } catch (e, stack) {
+      logger.w(
+        'Failed to compare permissions of ${update.id}',
+        error: e,
+        stackTrace: stack,
+      );
+    }
+  }
+
+  String? get _permissionNotice {
+    if (_newPermissions.isEmpty) return null;
+    final titles = _newPermissions.map((permission) => permission.title);
+    return 'New permission${titles.length == 1 ? '' : 's'}: ${titles.join(', ')}';
+  }
+
+  void _openSettings() => context.push('/extension/${widget.extension.id}');
+
+  @override
+  Widget build(BuildContext context) {
+    final extension = widget.extension;
+    final update = widget.update;
+    final updateButton = update == null
+        ? null
+        : DionTextbutton(
+            onPressed: () => _installReportingFailure(
+              context,
+              extension: update,
+              installed: extension,
+            ),
+            child: Text('Update to v${update.version}'),
+          );
+    final stacksUpdateButton = context.isCompactWindow;
+    return ListenableBuilder(
+      listenable: extension,
+      builder: (context, _) => DionListTile(
+        onTap: extension.loading ? null : extension.toggle,
+        leading: Opacity(
+          opacity: extension.isenabled ? 1 : 0.4,
+          child: SizedBox.square(
+            dimension: 36,
+            child: DionImage(
+              imageUrl: extension.data.icon,
+              width: 36,
+              height: 36,
+              errorWidget: const Icon(Icons.extension, size: 28),
+            ),
+          ),
+        ),
+        title: _ExtensionTitle(
+          name: extension.name,
+          version: extension.data.version,
+          enabled: extension.isenabled,
+        ),
+        subtitle: _ExtensionDetails(
+          listing: ExtensionListing.installed(extension),
+          notice: _permissionNotice,
+          noticeColor: DionColors.warning,
+          action: stacksUpdateButton ? updateButton : null,
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!stacksUpdateButton) ?updateButton,
+            DionIconbutton(
+              tooltip: 'Settings for ${extension.name}',
+              onPressed: _openSettings,
+              icon: const Icon(Icons.settings, size: 20),
+            ),
+            DionSwitch(
+              tooltip: extension.isenabled
+                  ? 'Disable ${extension.name}'
+                  : 'Enable ${extension.name}',
+              value: extension.isenabled,
+              onChanged: extension.loading ? null : (_) => extension.toggle(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class AvailableExtensionTile extends StatelessWidget {
+  final ExtensionListing listing;
+
+  const AvailableExtensionTile({super.key, required this.listing});
+
+  String? get _repoLabel {
+    final repos = locate<ExtensionCatalogService>().repos;
+    if (repos.length < 2) return null;
+    return repos
+        .where((repo) => repo.extensions.contains(listing.remote))
+        .firstOrNull
+        ?.label;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final extension = listing.remote!;
+    return DionListTile(
+      leading: SizedBox.square(
+        dimension: 36,
+        child: DionImage.fromLink(
+          link: extension.cover,
+          width: 36,
+          height: 36,
+          errorWidget: const Icon(Icons.extension, size: 28),
+        ),
+      ),
+      title: _ExtensionTitle(name: listing.name, version: listing.version),
+      subtitle: _ExtensionDetails(
+        listing: listing,
+        repoLabel: _repoLabel,
+        notice: extension.compatible ? null : 'Not compatible with this app',
+        noticeColor: context.theme.colorScheme.error,
+      ),
+      trailing: extension.compatible
+          ? DionTextbutton(
+              type: ButtonType.elevated,
+              onPressed: () =>
+                  _installReportingFailure(context, extension: extension),
+              child: const Text('Install'),
+            )
+          : null,
+    );
+  }
+}
+
+Future<void> _updateAll(
+  List<(src.Extension, src.RemoteExtension)> updates,
+) async {
+  var skipped = 0;
+  var failed = 0;
+  for (final (extension, update) in updates) {
+    try {
+      final permissions = await src.newlyDeclaredPermissions(update, extension);
+      if (permissions.isNotEmpty) {
+        skipped++;
+        continue;
+      }
+      await update.install();
+    } catch (e, stack) {
+      logger.e(
+        'Failed to update extension ${update.id}',
+        error: e,
+        stackTrace: stack,
+      );
+      failed++;
+    }
+  }
+  final updated = updates.length - skipped - failed;
+  final summary = [
+    if (updated > 0) '$updated updated',
+    if (skipped > 0) '$skipped skipped because of new permissions',
+    if (failed > 0) '$failed failed',
+  ].join(', ');
+  showToast(
+    summary,
+    failed > 0
+        ? src.ToastKind.error
+        : skipped > 0
+        ? src.ToastKind.warning
+        : src.ToastKind.success,
+  );
 }
 
 class _AddRepositoryDialog extends StatefulWidget {
@@ -923,8 +840,6 @@ class _AddRepositoryDialog extends StatefulWidget {
 
 class _AddRepositoryDialogState extends State<_AddRepositoryDialog>
     with StateDisposeScopeMixin {
-  // Disposed with the State (not right after showDialog returns) so the
-  // dialog's exit animation never touches a dead controller.
   late final TextEditingController _controller = TextEditingController()
     ..disposedBy(scope);
 
@@ -1043,27 +958,4 @@ Future<void> showAddRepositoryDialog(BuildContext context) async {
     return;
   }
   settings.extension.repositories.value = [...repos, res];
-}
-
-Future<void> _uninstall(
-  BuildContext context,
-  src.ExtensionService service,
-  src.Extension ext,
-) async {
-  final confirmed = await showConfirmDialog(
-    context,
-    title: 'Uninstall Extension',
-    message:
-        'Uninstall ${ext.data.name}? Its downloaded episodes are deleted as '
-        'well.',
-    confirmLabel: 'Uninstall',
-    destructive: true,
-  );
-  if (!confirmed) return;
-  try {
-    await service.uninstall(ext);
-  } catch (e, stack) {
-    logger.e('Failed to uninstall ${ext.data.id}', error: e, stackTrace: stack);
-    showToast('Could not uninstall ${ext.data.name}: $e', src.ToastKind.error);
-  }
 }

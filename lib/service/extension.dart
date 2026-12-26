@@ -208,7 +208,7 @@ class Extension extends ChangeNotifier {
   }
 
   String get name {
-    return data.name.replaceAll('-', ' ').capitalize;
+    return extensionDisplayName(data.name);
   }
 
   bool get searchEnabled => _meta.searchEnabled;
@@ -977,23 +977,6 @@ class ExtensionAdapter with ChangeNotifier {
     }
   }
 
-  DataSource<RemoteExtension> getRepoDataSource(rust.ExtensionRepo repo) {
-    var fetched = 0;
-    return PageAsyncSource((page) async {
-      final res = await adapter.browseRepo(repo: repo, page: page);
-      final data = res.content.map((e) => RemoteExtension(this, e)).toList();
-      fetched += data.length;
-      // See Extension.browse(): res.length is the total item count.
-      if (res.hasnext != null && !res.hasnext!) {
-        return Page.last(data);
-      }
-      if (res.length != null && fetched >= res.length!) {
-        return Page.last(data);
-      }
-      return Page.more(data);
-    });
-  }
-
   Future<RemoteExtensionRepo> getRepo(String url) async {
     return RemoteExtensionRepo(this, await adapter.getRepo(url: url));
   }
@@ -1040,8 +1023,6 @@ class ExtensionAdapter with ChangeNotifier {
 
   Future<void> _uninstall(Extension ext) async {
     await adapter.uninstall(ext: ext._proxy);
-    // The runtime has forgotten the extension; whatever fails below, it must
-    // not stay listed with a handle that no longer works.
     try {
       await locate<Database>().setExtensionMetaData(
         ext.meta.copyWith(removed: true),
@@ -1062,13 +1043,19 @@ class ExtensionAdapter with ChangeNotifier {
   }
 }
 
+final _slugPattern = RegExp(r'^[a-z0-9]+(-[a-z0-9]+)*$');
+
+String extensionDisplayName(String name) => _slugPattern.hasMatch(name)
+    ? name.replaceAll('-', ' ').capitalizeFirst
+    : name;
+
 class RemoteExtension {
   final ExtensionAdapter adapter;
   final rust.RemoteExtension data;
 
   String get remoteId => data.remoteId;
   String get id => data.id;
-  String get name => data.name;
+  String get name => extensionDisplayName(data.name);
   String get url => data.url;
   rust.Link? get cover => data.cover;
   String get version => data.version;
@@ -1091,16 +1078,14 @@ class RemoteExtension {
   }
 }
 
-Future<bool> declaresNewPermissions(
+Future<List<rust.Permission>> newlyDeclaredPermissions(
   RemoteExtension remote,
-  Extension inst,
+  Extension installed,
 ) async {
-  final declared = remote.permissions;
-  if (declared == null || declared.isEmpty) return false;
-  for (final permission in declared) {
-    if (!await inst.hasPermission(permission)) return true;
-  }
-  return false;
+  return [
+    for (final permission in remote.permissions ?? const <rust.Permission>[])
+      if (!await installed.hasPermission(permission)) permission,
+  ];
 }
 
 class RemoteExtensionRepo {
@@ -1112,9 +1097,15 @@ class RemoteExtensionRepo {
     await adapter.install(data.remoteId);
   }
 
-  Future<List<RemoteExtension>> browse({int page = 1}) async {
-    final res = await adapter.adapter.browseRepo(repo: data, page: page);
-    return res.content.map((e) => RemoteExtension(adapter, e)).toList();
+  Future<List<RemoteExtension>> fetchExtensions() async {
+    final extensions = <RemoteExtension>[];
+    for (var page = 1; ; page++) {
+      final result = await adapter.adapter.browseRepo(repo: data, page: page);
+      extensions.addAll(result.content.map((e) => RemoteExtension(adapter, e)));
+      final hasNext =
+          result.hasnext ?? extensions.length < (result.length ?? 0);
+      if (!hasNext || result.content.isEmpty) return extensions;
+    }
   }
 }
 
@@ -1122,8 +1113,6 @@ const storage = FlutterSecureStorage(); //We just make it static as i dont want 
 
 class ExtensionService with ChangeNotifier {
   final Map<String, ExtensionAdapter> _adapters = {};
-  // Inbuilt debug/test mock extensions. Present only in debug builds (see
-  // [init]); survives [reload] so it is never wiped by adapter refreshes.
   final List<Extension> _mockExtensions = [];
   final KeyedMutex _entryLocks = KeyedMutex();
   bool loading = false;
@@ -1400,9 +1389,6 @@ class ExtensionService with ChangeNotifier {
       });
     }
     if (kDebugMode) {
-      // Register an inbuilt placeholder extension so Browse/Search/the
-      // Extension Manager and every reader can be exercised end-to-end
-      // without a real extension installed. Tree-shaken out of release builds.
       _registerMockExtension();
     }
     await reload();
@@ -1521,14 +1507,6 @@ class ExtensionService with ChangeNotifier {
       loading = false;
       notifyListeners();
     }
-  }
-
-  List<DataSource<RemoteExtension>> getRepoDataSources(
-    RemoteExtensionRepo repo,
-  ) {
-    return _adapters.values
-        .map((adapter) => adapter.getRepoDataSource(repo.data))
-        .toList();
   }
 
   Future<RemoteExtensionRepo> getRepo(String url) async {

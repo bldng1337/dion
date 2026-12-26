@@ -138,7 +138,7 @@ class DionImage extends StatefulWidget {
       // SVGs are not [ImageProvider]s, so just warm the cache.
       final cache = locate<CacheService>().imgcache;
       await cache
-          .getImageFile(url, headers: headers)
+          .getFileStream(url, headers: headers)
           .where((e) => e is FileInfo)
           .last;
       return;
@@ -153,29 +153,17 @@ class DionImage extends StatefulWidget {
 @immutable
 class DionNetworkImage extends ImageProvider<DionNetworkImage> {
   final String url;
-
-  final double? width;
-
-  final double? height;
   final Map<String, String>? httpHeaders;
 
   /// The scale to place in the [ImageInfo] object of the image.
   final double scale;
 
-  const DionNetworkImage(
-    this.url, {
-    this.width,
-    this.height,
-    this.httpHeaders,
-    this.scale = 1.0,
-  });
+  const DionNetworkImage(this.url, {this.httpHeaders, this.scale = 1.0});
 
   @override
   int get hashCode => Object.hash(
     url,
     scale,
-    width,
-    height,
     httpHeaders == null
         ? null
         : Object.hashAllUnordered(
@@ -191,8 +179,6 @@ class DionNetworkImage extends ImageProvider<DionNetworkImage> {
     return other is DionNetworkImage &&
         other.url == url &&
         other.scale == scale &&
-        other.width == width &&
-        other.height == height &&
         mapEquals(other.httpHeaders, httpHeaders);
   }
 
@@ -236,12 +222,7 @@ class DionNetworkImage extends ImageProvider<DionNetworkImage> {
     }
     final cache = locate<CacheService>().imgcache;
     final fileinfo = await cache
-        .getImageFile(
-          url,
-          headers: httpHeaders,
-          maxHeight: height?.toInt(),
-          maxWidth: width?.toInt(),
-        )
+        .getFileStream(url, headers: httpHeaders)
         .where((e) => e is FileInfo)
         .last;
     final file = (fileinfo as FileInfo).file;
@@ -309,7 +290,7 @@ class _DionImageState extends State<DionImage> with StateDisposeScopeMixin {
                                       widget.imageUrl!,
                                     ) ??
                                     (await locate<CacheService>().imgcache
-                                                .getImageFile(
+                                                .getFileStream(
                                                   widget.imageUrl!,
                                                   headers: widget.httpHeaders,
                                                 )
@@ -388,22 +369,30 @@ class _DionImageState extends State<DionImage> with StateDisposeScopeMixin {
         semanticLabel: widget.semanticLabel,
       );
     }
-    int? resolveCache(double? logical) => logical == null
+    int? resolveCache(double? logical) => logical == null || !logical.isFinite
         ? null
         : (logical * MediaQuery.devicePixelRatioOf(context)).round().clamp(
             1,
             4096,
           );
-    final provider = ResizeImage.resizeIfNeeded(
-      resolveCache(widget.cacheWidth),
-      resolveCache(widget.cacheHeight),
-      DionNetworkImage(
-        widget.imageUrl!,
-        width: width,
-        height: height,
-        httpHeaders: widget.httpHeaders,
-      ),
+    final hasCacheSize =
+        widget.cacheWidth != null || widget.cacheHeight != null;
+    final decodeWidth = resolveCache(hasCacheSize ? widget.cacheWidth : width);
+    final decodeHeight = resolveCache(
+      hasCacheSize ? widget.cacheHeight : height,
     );
+    final networkImage = DionNetworkImage(
+      widget.imageUrl!,
+      httpHeaders: widget.httpHeaders,
+    );
+    final ImageProvider provider = decodeWidth == null && decodeHeight == null
+        ? networkImage
+        : ResizeImage(
+            networkImage,
+            width: decodeWidth,
+            height: decodeHeight,
+            policy: ResizeImagePolicy.fit,
+          );
     return Image(
       key: _imageKey,
       // The default Image constructor has no cacheWidth/cacheHeight; the
@@ -533,7 +522,7 @@ class _DionSvgImageState extends State<_DionSvgImage> {
   Widget build(BuildContext context) {
     Widget current;
     if (_error != null) {
-      current = _errorWidget(context);
+      current = _errorWidget(context, _error!, _stackTrace);
     } else if (_bytes == null) {
       current = _loading(context);
     } else {
@@ -546,6 +535,7 @@ class _DionSvgImageState extends State<_DionSvgImage> {
         colorFilter: widget.color == null
             ? null
             : ColorFilter.mode(widget.color!, BlendMode.srcIn),
+        errorBuilder: _errorWidget,
       );
       if (widget.semanticLabel != null) {
         current = Semantics(
@@ -589,7 +579,11 @@ class _DionSvgImageState extends State<_DionSvgImage> {
     }
   }
 
-  Widget _errorWidget(BuildContext context) {
+  Widget _errorWidget(
+    BuildContext context,
+    Object error,
+    StackTrace? stackTrace,
+  ) {
     if (widget.errorWidget != null) {
       return widget.errorWidget!;
     }
@@ -597,8 +591,8 @@ class _DionSvgImageState extends State<_DionSvgImage> {
       width: widget.width,
       height: widget.height,
       child: ErrorDisplay(
-        e: _error,
-        s: _stackTrace,
+        e: error,
+        s: stackTrace,
         logError: false,
         message: 'Failed to load image ${widget.url}',
         actions: [
@@ -647,7 +641,7 @@ class _DionSvgImageState extends State<_DionSvgImage> {
     }
     final cache = locate<CacheService>().imgcache;
     final fileinfo = await cache
-        .getImageFile(url, headers: widget.httpHeaders)
+        .getFileStream(url, headers: widget.httpHeaders)
         .where((e) => e is FileInfo)
         .last;
     return (fileinfo as FileInfo).file.readAsBytes();

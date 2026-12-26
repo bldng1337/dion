@@ -377,6 +377,10 @@ final settings = (
       const {},
       const PreferenceSearchSettingsMetaData('extension.searchsettings'),
     )..addCollection(preferenceCollection),
+    showNsfw: Setting(
+      false,
+      const PreferenceBoolMetaData('extension.shownsfw'),
+    )..addCollection(preferenceCollection),
     autoUpdate: (
       enabled: Setting(
         true,

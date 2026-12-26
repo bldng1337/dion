@@ -1,4 +1,4 @@
-import 'package:awesome_extensions/awesome_extensions.dart';
+import 'package:awesome_extensions/awesome_extensions.dart' hide NavigatorExt;
 import 'package:dionysos/service/extension.dart'
     hide
         Alignment,
@@ -20,6 +20,7 @@ import 'package:dionysos/utils/toast.dart';
 import 'package:dionysos/views/extension/account_view.dart';
 import 'package:dionysos/views/extension/extension_meta.dart';
 import 'package:dionysos/views/extension/permission_view.dart';
+import 'package:dionysos/widgets/buttons/iconbutton.dart';
 import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/container/badge.dart';
 import 'package:dionysos/widgets/dialog.dart';
@@ -70,6 +71,33 @@ class _ExtensionViewState extends State<ExtensionView>
     }
   }
 
+  Future<void> _uninstall() async {
+    final installed = extension!;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Uninstall Extension',
+      message:
+          'Uninstall ${installed.name}? Its downloaded episodes are deleted '
+          'as well.',
+      confirmLabel: 'Uninstall',
+      destructive: true,
+    );
+    if (!confirmed) return;
+    try {
+      await locate<ExtensionService>().uninstall(installed);
+    } catch (e, stack) {
+      logger.e(
+        'Failed to uninstall ${installed.id}',
+        error: e,
+        stackTrace: stack,
+      );
+      showToast('Could not uninstall ${installed.name}: $e', ToastKind.error);
+      return;
+    }
+    extension = null;
+    if (mounted) context.pop();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (error != null) {
@@ -85,6 +113,13 @@ class _ExtensionViewState extends State<ExtensionView>
       );
     }
     return NavScaff(
+      actions: [
+        DionIconbutton(
+          tooltip: 'Uninstall',
+          onPressed: _uninstall,
+          icon: const Icon(Icons.delete_outline, color: DionColors.error),
+        ),
+      ],
       child: Column(
         children: [
           Row(
@@ -105,7 +140,6 @@ class _ExtensionViewState extends State<ExtensionView>
                           child: Text(
                             extension!.name,
                             style: context.titleLarge,
-                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                         if (extension!.data.nsfw)
@@ -140,9 +174,10 @@ class _ExtensionViewState extends State<ExtensionView>
                       ],
                     ),
                     ExtensionMetaChips(
-                      kinds: extension!.extensionKinds,
-                      mediaTypes: extension!.data.mediaType,
-                      nsfw: extension!.data.nsfw,
+                      purposes: extensionPurposes(
+                        extension!.extensionKinds,
+                        extension!.data.mediaType,
+                      ),
                       languages: extension!.data.lang,
                     ).paddingSymmetric(vertical: DionSpacing.xs),
                     Text(

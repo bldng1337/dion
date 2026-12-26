@@ -13,7 +13,7 @@ import 'package:dionysos/service/directoryprovider.dart';
 import 'package:dionysos/service/downloads.dart';
 import 'package:dionysos/service/extension.dart'
     show CustomUI, Extension, ExtensionService, RemoteExtension, ToastKind;
-import 'package:dionysos/service/extension_updates.dart';
+import 'package:dionysos/service/extension_catalog.dart';
 import 'package:dionysos/service/rating.dart';
 import 'package:dionysos/utils/color.dart';
 import 'package:dionysos/utils/custom_ui.dart';
@@ -715,8 +715,6 @@ class _LibraryButtonState extends State<_LibraryButton> {
   void _showPicker() {
     if (_pickerEntry != null || !_isEnabled) return;
     final entry = widget.entry as EntryDetailed;
-    // Measure the button's rect relative to the overlay the picker will be
-    // inserted into; the picker positions itself statically from this rect.
     final overlay = Overlay.of(context, rootOverlay: true);
     final buttonBox =
         _buttonKey.currentContext?.findRenderObject() as RenderBox?;
@@ -1091,7 +1089,7 @@ class _MissingExtensionWarningState extends State<_MissingExtensionWarning> {
 
   Future<void> _runSearch() async {
     setState(() => _search = const _RepoSearchRunning());
-    final remote = await locate<ExtensionUpdateService>().findInRepos(
+    final remote = await locate<ExtensionCatalogService>().search(
       widget.extensionId,
     );
     safeSetState(() {
