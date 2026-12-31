@@ -25,15 +25,18 @@ import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/note/note_editor.dart';
 import 'package:dionysos/views/settings/imagelist_reader.dart';
+import 'package:dionysos/views/view/reader/paged_reader.dart';
 import 'package:dionysos/views/view/reader/reader_collapsing_top_bar.dart';
 import 'package:dionysos/views/view/reader/reader_contents.dart';
 import 'package:dionysos/views/view/reader/reader_frame.dart';
+import 'package:dionysos/views/view/reader/reader_margin.dart';
 import 'package:dionysos/views/view/reader/reader_position.dart';
 import 'package:dionysos/views/view/reader/sound_indicator.dart';
 import 'package:dionysos/views/view/session.dart';
 import 'package:dionysos/widgets/binding_dispatcher.dart';
 import 'package:dionysos/widgets/buttons/textbutton.dart';
 import 'package:dionysos/widgets/context_menu.dart';
+import 'package:dionysos/widgets/drawer.dart';
 import 'package:dionysos/widgets/image.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart'
@@ -49,11 +52,15 @@ final psettings = settings.readerSettings.imagelistreader;
 class SimpleImageListReader extends StatefulWidget {
   final SourcePath source;
   final SourceSupplier supplier;
+  final ReaderMode mode;
+  final ReaderLanding? landing;
   Source_Imagelist get sourcedata => source.source as Source_Imagelist;
   const SimpleImageListReader({
     super.key,
     required this.source,
     required this.supplier,
+    this.mode = ReaderMode.paginated,
+    this.landing,
   });
 
   @override
@@ -64,6 +71,8 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
     with StateDisposeScopeMixin {
   late final ScrollController scrollController;
   late final ListController listController;
+  final _pagesKey = GlobalKey<PagedReaderViewState>();
+  late final int _initialPage = _findInitialPage();
   late final Observer supplierObserver;
   Player? player;
   bool _ctrlIsPressed = false;
@@ -170,18 +179,7 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
           epdata.progress = position.toString();
         }
         play();
-        for (int i = 0; i < 5; i++) {
-          if (loadingMap.containsKey(i + position)) {
-            continue;
-          }
-          if (position + i >= widget.sourcedata.links.length) {
-            break;
-          }
-          loadingMap[position + i] = DionImage.preload(
-            widget.sourcedata.links[position + i].url,
-            headers: widget.sourcedata.links[position + i].header,
-          );
-        }
+        _preloadImages(position);
       }
     }
     if (lastscrollOffset < scrollController.offset - 500) {
@@ -189,6 +187,44 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
       lastscrollOffset = scrollController.offset.toInt();
     }
   }
+
+  void _preloadImages(int position) {
+    for (int i = 0; i < 5; i++) {
+      if (loadingMap.containsKey(i + position)) {
+        continue;
+      }
+      if (position + i >= widget.sourcedata.links.length) {
+        break;
+      }
+      loadingMap[position + i] = DionImage.preload(
+        widget.sourcedata.links[position + i].url,
+        headers: widget.sourcedata.links[position + i].header,
+      );
+    }
+  }
+
+  int _findInitialPage() {
+    final episode = widget.source.episode;
+    final landing = widget.landing?.take(episode);
+    if (landing != null) return landing;
+    final saved = int.tryParse(episode.data.progress ?? '') ?? 0;
+    final atEnd = saved >= widget.sourcedata.links.length - 1;
+    return episode.data.finished && atEnd ? 0 : saved;
+  }
+
+  void _onPageChanged(int page, int count) {
+    final episode = widget.source.episode;
+    _zoomController.value = Matrix4.identity();
+    _currentIndex = page;
+    episode.data.progress = page.toString();
+    _position.value = pagePosition(page, count);
+    if (page == count - 1) episode.markFinished();
+    play();
+    _preloadImages(page);
+    SessionData.of(context)?.manager.keepSessionAlive(saveToDb: true);
+  }
+
+  void _turnPage(int delta) => _pagesKey.currentState?.turn(delta);
 
   int lastscrollOffset = 0;
   void jumpToProgress() {
@@ -244,7 +280,9 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
       callOnInit: false,
       callIndirectly: false,
     ).disposedBy(scope);
-    Observer(_updatePosition, scrollController).disposedBy(scope);
+    if (!widget.mode.isPaged) {
+      Observer(_updatePosition, scrollController).disposedBy(scope);
+    }
     Observer(
       _updateZoomed,
       _zoomController,
@@ -322,6 +360,7 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
   }
 
   void _jumpDown() {
+    if (widget.mode.isPaged) return _turnPage(1);
     if (!scrollController.hasClients) return;
     final position = scrollController.position;
     final distance = (position.viewportDimension * 0.85).clamp(
@@ -337,6 +376,7 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
   }
 
   void _jumpUp() {
+    if (widget.mode.isPaged) return _turnPage(-1);
     if (!scrollController.hasClients) return;
     final position = scrollController.position;
     final distance = (position.viewportDimension * 0.85).clamp(
@@ -368,37 +408,49 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
 
   @override
   Widget build(BuildContext context) {
-    final images = widget.sourcedata.links;
     final episode = widget.source.episode;
     final player = this.player;
-    return BindingDispatcher(
-      actions: [
-        BindingAction(
-          setting: settings.readerSettings.imagelistreader.bindings.nextChapter,
-          onTrigger: _nextChapter,
-        ),
-        BindingAction(
-          setting: settings.readerSettings.imagelistreader.bindings.prevChapter,
-          onTrigger: _prevChapter,
-        ),
-        BindingAction(
-          setting:
-              settings.readerSettings.imagelistreader.bindings.toggleBookmark,
-          onTrigger: _toggleBookmark,
-        ),
-        BindingAction(
-          setting: settings.readerSettings.imagelistreader.bindings.openNote,
-          onTrigger: () => _openNote(),
-        ),
-        BindingAction(
-          setting: settings.readerSettings.imagelistreader.bindings.jumpDown,
-          onTrigger: _jumpDown,
-        ),
-        BindingAction(
-          setting: settings.readerSettings.imagelistreader.bindings.jumpUp,
-          onTrigger: _jumpUp,
-        ),
-      ],
+    return ValueListenableBuilder(
+      valueListenable: _zoomed,
+      builder: (context, zoomed, child) => BindingDispatcher(
+        swipes: !zoomed,
+        actions: [
+          ...pageTurnActions(
+            mode: widget.mode,
+            right: psettings.bindings.pageRight,
+            left: psettings.bindings.pageLeft,
+            onTurn: _turnPage,
+          ),
+          BindingAction(
+            setting:
+                settings.readerSettings.imagelistreader.bindings.nextChapter,
+            onTrigger: _nextChapter,
+          ),
+          BindingAction(
+            setting:
+                settings.readerSettings.imagelistreader.bindings.prevChapter,
+            onTrigger: _prevChapter,
+          ),
+          BindingAction(
+            setting:
+                settings.readerSettings.imagelistreader.bindings.toggleBookmark,
+            onTrigger: _toggleBookmark,
+          ),
+          BindingAction(
+            setting: settings.readerSettings.imagelistreader.bindings.openNote,
+            onTrigger: () => _openNote(),
+          ),
+          BindingAction(
+            setting: settings.readerSettings.imagelistreader.bindings.jumpDown,
+            onTrigger: _jumpDown,
+          ),
+          BindingAction(
+            setting: settings.readerSettings.imagelistreader.bindings.jumpUp,
+            onTrigger: _jumpUp,
+          ),
+        ],
+        child: child!,
+      ),
       child: ReaderFrame(
         episode: episode,
         position: _position,
@@ -419,82 +471,148 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
                   MusicIndicator(player: player, onPressed: openSound),
         builder: (context, topBar) => ValueListenableBuilder(
           valueListenable: _zoomed,
-          builder: (context, zoomed, _) => ReaderCollapsingTopBar(
-            topBar: zoomed ? topBar : null,
-            child: InteractiveViewer(
-              transformationController: _zoomController,
-              minScale: 0.1,
-              maxScale: 10,
-              panAxis: PanAxis.horizontal,
-              scaleEnabled: _ctrlIsPressed,
-              trackpadScrollCausesScale: _ctrlIsPressed,
-              child: CustomScrollView(
-                controller: scrollController,
-                physics: _ctrlIsPressed
-                    ? const NeverScrollableScrollPhysics()
-                    : const ClampingScrollPhysics(),
-                slivers: [
-                  if (zoomed)
-                    SliverToBoxAdapter(
-                      child: SizedBox(
-                        height:
-                            kToolbarHeight + MediaQuery.paddingOf(context).top,
-                      ),
-                    )
-                  else
-                    topBar,
-                  if (episode.hasprev)
-                    SliverToBoxAdapter(
-                      child: DionTextbutton(
-                        onPressed: _prevChapter,
-                        child: const Text('Previous')
-                            .paddingSymmetric(vertical: DionSpacing.lg),
-                      ),
-                    ),
-                  SuperSliverList.builder(
-                    layoutKeptAliveChildren: true,
-                    delayPopulatingCacheArea: false,
-                    listController: listController,
-                    itemBuilder: (context, index) =>
-                        wrapScreen(context, makeImage(context, images[index])),
-                    itemCount: images.length,
-                  ),
-                  if (episode.hasnext)
-                    SliverToBoxAdapter(
-                      child: DionTextbutton(
-                        onPressed: _nextChapter,
-                        child: const Text('Next')
-                            .paddingSymmetric(vertical: DionSpacing.lg),
-                      ),
-                    ),
-                  const ReaderEndInset(),
-                ],
-              ),
-            ),
+          builder: (context, zoomed, _) => widget.mode.isPaged
+              ? _buildPages(topBar, zoomed: zoomed)
+              : _buildScrollView(topBar, zoomed: zoomed),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPages(Widget topBar, {required bool zoomed}) {
+    return ReaderCollapsingTopBar(
+      topBar: topBar,
+      child: InteractiveViewer(
+        transformationController: _zoomController,
+        minScale: 1,
+        maxScale: 10,
+        panEnabled: zoomed,
+        scaleEnabled: _ctrlIsPressed || isMobilePlatform,
+        trackpadScrollCausesScale: _ctrlIsPressed,
+        child: PagedReaderView(
+          key: _pagesKey,
+          source: widget.source,
+          supplier: widget.supplier,
+          mode: widget.mode,
+          landing: widget.landing,
+          pages: _imagePages,
+          initialPage: _initialPage,
+          onPageChanged: _onPageChanged,
+          swipeable: !zoomed && !_ctrlIsPressed,
+        ),
+      ),
+    );
+  }
+
+  ReaderPages? _imagePages(SourcePath path) {
+    final source = path.source;
+    if (source is! Source_Imagelist) return null;
+    final images = source.links;
+    if (images.isEmpty) {
+      return (count: 1, builder: (_, _) => const SizedBox.expand());
+    }
+    return (
+      count: images.length,
+      builder: (context, page) => ReaderMargin(
+        margin: psettings.margin,
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.paddingOf(context).bottom,
+          ),
+          child: wrapScreen(
+            context,
+            makeImage(context, images[page], path.episode, fit: BoxFit.contain),
           ),
         ),
       ),
     );
   }
 
-  Widget makeImage(BuildContext context, Link image) {
-    final canSave = widget.source.episode.entry is EntrySaved;
+  Widget _buildScrollView(Widget topBar, {required bool zoomed}) {
+    final episode = widget.source.episode;
+    final images = widget.sourcedata.links;
+    return ReaderCollapsingTopBar(
+      topBar: zoomed ? topBar : null,
+      child: InteractiveViewer(
+        transformationController: _zoomController,
+        minScale: 0.1,
+        maxScale: 10,
+        panAxis: PanAxis.horizontal,
+        scaleEnabled: _ctrlIsPressed,
+        trackpadScrollCausesScale: _ctrlIsPressed,
+        child: CustomScrollView(
+          controller: scrollController,
+          physics: _ctrlIsPressed
+              ? const NeverScrollableScrollPhysics()
+              : const ClampingScrollPhysics(),
+          slivers: [
+            if (zoomed)
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: kToolbarHeight + MediaQuery.paddingOf(context).top,
+                ),
+              )
+            else
+              topBar,
+            if (episode.hasprev)
+              SliverToBoxAdapter(
+                child: DionTextbutton(
+                  onPressed: _prevChapter,
+                  child: const Text('Previous')
+                      .paddingSymmetric(vertical: DionSpacing.lg),
+                ),
+              ),
+            ReaderMargin(
+              margin: psettings.margin,
+              sliver: true,
+              child: SuperSliverList.builder(
+                layoutKeptAliveChildren: true,
+                delayPopulatingCacheArea: false,
+                listController: listController,
+                itemBuilder: (context, index) => wrapScreen(
+                  context,
+                  makeImage(context, images[index], episode),
+                ),
+                itemCount: images.length,
+              ),
+            ),
+            if (episode.hasnext)
+              SliverToBoxAdapter(
+                child: DionTextbutton(
+                  onPressed: _nextChapter,
+                  child: const Text('Next')
+                      .paddingSymmetric(vertical: DionSpacing.lg),
+                ),
+              ),
+            const ReaderEndInset(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget makeImage(
+    BuildContext context,
+    Link image,
+    EpisodePath episode, {
+    BoxFit fit = BoxFit.fitWidth,
+  }) {
+    final canSave = episode.entry is EntrySaved;
     return ContextMenu(
       active: canSave,
       contextItems: [
         ContextMenuItem(
           label: 'Save Image',
           onTap: () async {
-            final ep = widget.source.episode;
-            if (ep.entry is! EntrySaved) return;
-            ep.data.images.add(
+            if (episode.entry is! EntrySaved) return;
+            episode.data.images.add(
               SavedImage(
                 url: image.url,
                 headers: image.header,
                 savedAt: DateTime.now(),
               ),
             );
-            await ep.save();
+            await episode.save();
             // Keep a permanent copy; the expiring image cache would lose it.
             unawaited(
               locate<ImageStoreService>().storeLink(
@@ -515,7 +633,7 @@ class _SimpleImageListReaderState extends State<SimpleImageListReader>
       ],
       child: DionImage(
         imageUrl: image.url,
-        boxFit: BoxFit.fitWidth,
+        boxFit: fit,
         httpHeaders: image.header,
         shouldAnimate: false,
         loadingBuilder: (context) => Container(

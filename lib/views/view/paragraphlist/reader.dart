@@ -28,6 +28,7 @@ import 'package:dionysos/views/dialog/text_replacement.dart';
 import 'package:dionysos/views/view/paragraphlist/infinite_reader.dart';
 import 'package:dionysos/views/view/paragraphlist/simple_reader.dart';
 import 'package:dionysos/views/view/paragraphlist/tts_controller.dart';
+import 'package:dionysos/views/view/reader/paged_reader.dart';
 import 'package:dionysos/views/view/session.dart';
 import 'package:dionysos/views/view/view.dart';
 import 'package:dionysos/views/view/wrapper.dart';
@@ -72,6 +73,7 @@ class ParagraphListReader extends StatefulWidget {
 class _ParagraphListReaderState extends State<ParagraphListReader>
     with StateDisposeScopeMixin {
   late final TtsController tts;
+  final _landing = ReaderLanding();
   SourceSupplier? _supplier;
 
   @override
@@ -119,16 +121,18 @@ class _ParagraphListReaderState extends State<ParagraphListReader>
           builder: (context, value) => ListenableBuilder(
             listenable: psettings.mode,
             builder: (context, child) => switch (psettings.mode.value) {
-              ReaderMode.paginated => SourceWrapper(
-                builder: (context, source) => SimpleParagraphlistReader(
-                  key: ValueKey(source.episode),
-                  source: source,
-                  supplier: SourceSuplierData.of(context)!.supplier,
-                ),
-                source: SourceSuplierData.of(context)!.supplier,
-              ),
               ReaderMode.infinite => InfiniteParagraphListReader(
                 supplier: SourceSuplierData.of(context)!.supplier,
+              ),
+              final mode => SourceWrapper(
+                builder: (context, source) => SimpleParagraphlistReader(
+                  key: ValueKey((source.episode, mode)),
+                  source: source,
+                  supplier: SourceSuplierData.of(context)!.supplier,
+                  mode: mode,
+                  landing: _landing,
+                ),
+                source: SourceSuplierData.of(context)!.supplier,
               ),
             },
           ),
@@ -149,6 +153,12 @@ TtsMediaInfo ttsMediaInfoFor(EpisodePath ep) {
   );
 }
 
+double readerSidePadding(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  if (psettings.text.adaptivewidth.value && size.width < size.height) return 0;
+  return size.width * (1 - psettings.text.linewidth.value / 100) / 2;
+}
+
 class ReaderWrapScreen extends StatelessWidget {
   final Widget child;
   const ReaderWrapScreen(this.child, {super.key});
@@ -160,16 +170,10 @@ class ReaderWrapScreen extends StatelessWidget {
         psettings.text.linewidth,
         psettings.text.adaptivewidth,
       ]),
-      builder: (context, child) {
-        if (psettings.text.adaptivewidth.value &&
-            context.width < context.height) {
-          return child!;
-        }
-        final width =
-            context.width * (1 - (psettings.text.linewidth.value / 100));
-        final padding = width / 2;
-        return child!.paddingOnly(left: padding, right: padding);
-      },
+      builder: (context, child) => Padding(
+        padding: EdgeInsets.symmetric(horizontal: readerSidePadding(context)),
+        child: child,
+      ),
       child: child,
     );
   }
@@ -203,6 +207,27 @@ class ReaderSelectable extends StatelessWidget {
   }
 }
 
+class ReaderImageViewer extends StatelessWidget {
+  final EntryDetailed? entry;
+  final Widget child;
+  const ReaderImageViewer({
+    super.key,
+    required this.entry,
+    required this.child,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final saved = _savedEntry(entry);
+    return CustomUIImageViewer(
+      actions: saved == null
+          ? null
+          : (context, image) => _imageActions(context, saved, image),
+      child: child,
+    );
+  }
+}
+
 class ReaderRenderParagraph extends StatelessWidget {
   final Paragraph text;
   final Extension? extension;
@@ -216,15 +241,8 @@ class ReaderRenderParagraph extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final saved = _savedEntry(entry);
-    return CustomUIImageViewer(
-      actions: saved == null
-          ? null
-          : (context, image) => _imageActions(context, saved, image),
-      child: _build(context),
-    );
-  }
+  Widget build(BuildContext context) =>
+      ReaderImageViewer(entry: entry, child: _build(context));
 
   Widget _build(BuildContext context) {
     return ListenableBuilder(

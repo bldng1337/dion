@@ -140,17 +140,32 @@ class ParagraphReaderSettings extends StatelessWidget {
               ),
               SettingBindings(
                 title: 'Jump Down',
-                description: 'Inputs that scroll the page down',
+                description: 'Inputs that scroll down or turn to the next page',
                 icon: Icons.arrow_downward,
                 setting:
                     settings.readerSettings.paragraphreader.bindings.jumpDown,
               ),
               SettingBindings(
                 title: 'Jump Up',
-                description: 'Inputs that scroll the page up',
+                description:
+                    'Inputs that scroll up or turn to the previous page',
                 icon: Icons.arrow_upward,
                 setting:
                     settings.readerSettings.paragraphreader.bindings.jumpUp,
+              ),
+              SettingBindings(
+                title: 'Turn to Right Page',
+                description: 'Inputs that turn to the page on the right in the left to right and right to left modes, before any chapter input',
+                icon: Icons.keyboard_arrow_right,
+                setting:
+                    settings.readerSettings.paragraphreader.bindings.pageRight,
+              ),
+              SettingBindings(
+                title: 'Turn to Left Page',
+                description: 'Inputs that turn to the page on the left in the left to right and right to left modes, before any chapter input',
+                icon: Icons.keyboard_arrow_left,
+                setting:
+                    settings.readerSettings.paragraphreader.bindings.pageLeft,
               ),
               SettingBindings(
                 title: 'Read Aloud',
@@ -326,6 +341,24 @@ class ParagraphLayoutSettings extends StatelessWidget {
           max: 100.0,
           step: 5.0,
           setting: settings.readerSettings.paragraphreader.text.linewidth,
+        ),
+        SettingSlider(
+          title: 'Top Margin',
+          description:
+              'Space above each page, or above the chapter when scrolling',
+          min: 0,
+          max: 200,
+          step: 4,
+          setting: settings.readerSettings.paragraphreader.margin.top,
+        ),
+        SettingSlider(
+          title: 'Bottom Margin',
+          description:
+              'Space below each page, or below the chapter when scrolling',
+          min: 0,
+          max: 200,
+          step: 4,
+          setting: settings.readerSettings.paragraphreader.margin.bottom,
         ),
         SettingSlider(
           title: 'Line Spacing',

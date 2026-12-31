@@ -220,7 +220,31 @@ class PreferenceSearchSettingsMetaData
       json.encode(searchSettingsToJson(value));
 }
 
-enum ReaderMode { paginated, infinite }
+enum ReaderMode {
+  paginated,
+  infinite,
+  pagedLeftToRight,
+  pagedRightToLeft,
+  pagedTopToBottom;
+
+  bool get isPaged => switch (this) {
+    paginated || infinite => false,
+    pagedLeftToRight || pagedRightToLeft || pagedTopToBottom => true,
+  };
+}
+
+PreferenceEnumMetaData<ReaderMode> _readerModeMetaData(String id) =>
+    PreferenceEnumMetaData(
+      id,
+      ReaderMode.values,
+      labels: const {
+        ReaderMode.paginated: 'Scroll by chapter',
+        ReaderMode.infinite: 'Infinite scroll',
+        ReaderMode.pagedLeftToRight: 'Pages, left to right',
+        ReaderMode.pagedRightToLeft: 'Pages, right to left',
+        ReaderMode.pagedTopToBottom: 'Pages, top to bottom',
+      },
+    );
 
 enum ReaderPanelTab { contents, notes, display, sound }
 
@@ -676,8 +700,18 @@ final settings = (
     imagelistreader: (
       mode: Setting(
         ReaderMode.paginated,
-        const PreferenceEnumMetaData('imagelistreader.mode', ReaderMode.values),
+        _readerModeMetaData('imagelistreader.mode'),
       )..addCollection(preferenceCollection),
+      margin: (
+        top: Setting(
+          0,
+          const PreferenceIntMetaData('imagelistreader.margin.top'),
+        )..addCollection(preferenceCollection),
+        bottom: Setting(
+          0,
+          const PreferenceIntMetaData('imagelistreader.margin.bottom'),
+        )..addCollection(preferenceCollection),
+      ),
       adaptivewidth: Setting(
         true,
         const PreferenceBoolMetaData('imagelistreader.adaptivewidth'),
@@ -738,13 +772,35 @@ final settings = (
             'imagelistreader.bindings.jumpup',
           ),
         )..addCollection(preferenceCollection),
+        pageRight: Setting(
+          <InputBinding>[const KeyBind(LogicalKeyboardKey.arrowRight)],
+          const PreferenceBindingListMetaData(
+            'imagelistreader.bindings.pageright',
+          ),
+        )..addCollection(preferenceCollection),
+        pageLeft: Setting(
+          <InputBinding>[const KeyBind(LogicalKeyboardKey.arrowLeft)],
+          const PreferenceBindingListMetaData(
+            'imagelistreader.bindings.pageleft',
+          ),
+        )..addCollection(preferenceCollection),
       ),
     ),
     paragraphreader: (
       mode: Setting(
         ReaderMode.paginated,
-        const PreferenceEnumMetaData('paragraphreader.mode', ReaderMode.values),
+        _readerModeMetaData('paragraphreader.mode'),
       )..addCollection(preferenceCollection),
+      margin: (
+        top: Setting(
+          32,
+          const PreferenceIntMetaData('paragraphreader.margin.top'),
+        )..addCollection(preferenceCollection),
+        bottom: Setting(
+          32,
+          const PreferenceIntMetaData('paragraphreader.margin.bottom'),
+        )..addCollection(preferenceCollection),
+      ),
       font: Setting(
         const Font(name: 'Roboto', type: FontType.google),
         const PreferenceFontMetaData('paragraphreader.font'),
@@ -921,6 +977,18 @@ final settings = (
           <InputBinding>[const KeyBind(LogicalKeyboardKey.arrowUp)],
           const PreferenceBindingListMetaData(
             'paragraphreader.bindings.jumpup',
+          ),
+        )..addCollection(preferenceCollection),
+        pageRight: Setting(
+          <InputBinding>[const KeyBind(LogicalKeyboardKey.arrowRight)],
+          const PreferenceBindingListMetaData(
+            'paragraphreader.bindings.pageright',
+          ),
+        )..addCollection(preferenceCollection),
+        pageLeft: Setting(
+          <InputBinding>[const KeyBind(LogicalKeyboardKey.arrowLeft)],
+          const PreferenceBindingListMetaData(
+            'paragraphreader.bindings.pageleft',
           ),
         )..addCollection(preferenceCollection),
         toggleTts: Setting(

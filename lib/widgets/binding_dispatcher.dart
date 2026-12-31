@@ -25,11 +25,16 @@ class BindingDispatcher extends StatefulWidget {
   /// recognizer, so they would always win and selection would never start.
   final bool mouseDrags;
 
+  /// Whether swipe bindings are active. Off while the child needs every drag
+  /// itself, e.g. to pan a zoomed image.
+  final bool swipes;
+
   const BindingDispatcher({
     super.key,
     required this.actions,
     required this.child,
     this.mouseDrags = true,
+    this.swipes = true,
   });
 
   @override
@@ -173,9 +178,12 @@ class _BindingDispatcherState extends State<BindingDispatcher>
         // raw Listener events so that a scrollable which consumes the drag
         // (inner recognizers win the arena) does not also trigger a page
         // jump - touching a scroll list used to scroll *and* swipe.
-        final dragDevices = widget.mouseDrags
-            ? _dragDevices
-            : _dragDevices.where((d) => d != PointerDeviceKind.mouse).toSet();
+        final dragDevices = {
+          if (widget.swipes)
+            for (final device in _dragDevices)
+              if (widget.mouseDrags || device != PointerDeviceKind.mouse)
+                device,
+        };
         final gestures = RawGestureDetector(
           key: _gestureKey,
           behavior: HitTestBehavior.translucent,

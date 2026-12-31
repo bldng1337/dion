@@ -65,17 +65,32 @@ class ImageListReaderSettings extends StatelessWidget {
               ),
               SettingBindings(
                 title: 'Jump Down',
-                description: 'Inputs that scroll down',
+                description: 'Inputs that scroll down or turn to the next page',
                 icon: Icons.arrow_downward,
                 setting:
                     settings.readerSettings.imagelistreader.bindings.jumpDown,
               ),
               SettingBindings(
                 title: 'Jump Up',
-                description: 'Inputs that scroll up',
+                description:
+                    'Inputs that scroll up or turn to the previous page',
                 icon: Icons.arrow_upward,
                 setting:
                     settings.readerSettings.imagelistreader.bindings.jumpUp,
+              ),
+              SettingBindings(
+                title: 'Turn to Right Page',
+                description: 'Inputs that turn to the page on the right in the left to right and right to left modes, before any chapter input',
+                icon: Icons.keyboard_arrow_right,
+                setting:
+                    settings.readerSettings.imagelistreader.bindings.pageRight,
+              ),
+              SettingBindings(
+                title: 'Turn to Left Page',
+                description: 'Inputs that turn to the page on the left in the left to right and right to left modes, before any chapter input',
+                icon: Icons.keyboard_arrow_left,
+                setting:
+                    settings.readerSettings.imagelistreader.bindings.pageLeft,
               ),
             ],
           ),
@@ -111,6 +126,24 @@ class ImageListDisplaySettings extends StatelessWidget {
           max: 100.0,
           step: 5.0,
           setting: settings.readerSettings.imagelistreader.width,
+        ),
+        SettingSlider(
+          title: 'Top Margin',
+          description:
+              'Space above each page, or above the chapter when scrolling',
+          min: 0,
+          max: 200,
+          step: 4,
+          setting: settings.readerSettings.imagelistreader.margin.top,
+        ),
+        SettingSlider(
+          title: 'Bottom Margin',
+          description:
+              'Space below each page, or below the chapter when scrolling',
+          min: 0,
+          max: 200,
+          step: 4,
+          setting: settings.readerSettings.imagelistreader.margin.bottom,
         ),
       ],
     );

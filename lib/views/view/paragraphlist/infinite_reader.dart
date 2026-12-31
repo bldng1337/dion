@@ -19,6 +19,7 @@ import 'package:dionysos/views/view/paragraphlist/reader.dart';
 import 'package:dionysos/views/view/reader/reader_collapsing_top_bar.dart';
 import 'package:dionysos/views/view/reader/reader_contents.dart';
 import 'package:dionysos/views/view/reader/reader_frame.dart';
+import 'package:dionysos/views/view/reader/reader_margin.dart';
 import 'package:dionysos/views/view/reader/reader_position.dart';
 import 'package:dionysos/views/view/session.dart';
 import 'package:dionysos/widgets/binding_dispatcher.dart';
@@ -185,19 +186,22 @@ class _InfiniteParagraphListReaderState
             child: ReaderSelectable(
               selectionContextItems: (text) =>
                   readerContextItems(context, sourcepath.episode, text),
-              child: ReaderWrapScreen(
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: source.paragraphs
-                      .map(
-                        (e) => ReaderRenderParagraph(
-                          e,
-                          widget.supplier.episode.entry.extension,
-                          entry: widget.supplier.episode.entry,
-                        ),
-                      )
-                      .toList(),
+              child: ReaderMargin(
+                margin: psettings.margin,
+                child: ReaderWrapScreen(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: source.paragraphs
+                        .map(
+                          (e) => ReaderRenderParagraph(
+                            e,
+                            widget.supplier.episode.entry.extension,
+                            entry: widget.supplier.episode.entry,
+                          ),
+                        )
+                        .toList(),
+                  ),
                 ),
               ),
             ),

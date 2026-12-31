@@ -23,11 +23,15 @@ import 'package:dionysos/utils/safe_set_state.dart';
 import 'package:dionysos/utils/service.dart';
 import 'package:dionysos/views/note/note_editor.dart';
 import 'package:dionysos/views/settings/paragraph_reader.dart';
+import 'package:dionysos/views/view/paragraphlist/paged_view.dart';
 import 'package:dionysos/views/view/paragraphlist/reader.dart';
 import 'package:dionysos/views/view/paragraphlist/tts_controller.dart';
 import 'package:dionysos/views/view/paragraphlist/tts_controls.dart';
+import 'package:dionysos/views/view/reader/paged_reader.dart';
+import 'package:dionysos/views/view/reader/reader_collapsing_top_bar.dart';
 import 'package:dionysos/views/view/reader/reader_contents.dart';
 import 'package:dionysos/views/view/reader/reader_frame.dart';
+import 'package:dionysos/views/view/reader/reader_margin.dart';
 import 'package:dionysos/views/view/reader/reader_position.dart';
 import 'package:dionysos/views/view/reader/sound_indicator.dart';
 import 'package:dionysos/views/view/session.dart';
@@ -42,11 +46,15 @@ import 'package:super_sliver_list/super_sliver_list.dart';
 class SimpleParagraphlistReader extends StatefulWidget {
   final SourcePath source;
   final SourceSupplier supplier;
+  final ReaderMode mode;
+  final ReaderLanding? landing;
   Source_Paragraphlist get sourcedata => source.source as Source_Paragraphlist;
   const SimpleParagraphlistReader({
     super.key,
     required this.source,
     required this.supplier,
+    this.mode = ReaderMode.paginated,
+    this.landing,
   });
 
   @override
@@ -59,6 +67,7 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
   late final ListController listController;
   late final Observer supplierObserver;
   late final ScrollController controller;
+  final _pagesKey = GlobalKey<PagedParagraphViewState>();
 
   TtsController? _tts;
   List<Observer>? _ttsObservers;
@@ -108,6 +117,18 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
       lastscrollOffset = controller.offset.toInt();
     }
   }
+
+  void _onPageChanged(int page, int count, int paragraph) {
+    final episode = widget.source.episode;
+    _currentIndex = paragraph;
+    episode.data.progress = paragraph.toString();
+    _position.value = pagePosition(page, count);
+    if (page == count - 1) episode.markFinished();
+    _playBackgroundAudio();
+    _keepSessionAlive();
+  }
+
+  void _turnPage(int delta) => _pagesKey.currentState?.turn(delta);
 
   int lastscrollOffset = 0;
 
@@ -263,7 +284,9 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
       callOnInit: false,
       callIndirectly: false,
     ).disposedBy(scope);
-    Observer(_updatePosition, controller).disposedBy(scope);
+    if (!widget.mode.isPaged) {
+      Observer(_updatePosition, controller).disposedBy(scope);
+    }
 
     supplierObserver = Observer(jumpToProgress, widget.supplier)
       ..disposedBy(scope);
@@ -374,6 +397,7 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
   }
 
   void _jumpDown() {
+    if (widget.mode.isPaged) return _turnPage(1);
     if (!controller.hasClients) return;
     final position = controller.position;
     final distance = (position.viewportDimension * 0.85).clamp(
@@ -389,6 +413,7 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
   }
 
   void _jumpUp() {
+    if (widget.mode.isPaged) return _turnPage(-1);
     if (!controller.hasClients) return;
     final position = controller.position;
     final distance = (position.viewportDimension * 0.85).clamp(
@@ -410,7 +435,9 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
       _tts?.togglePlayPause();
       return;
     }
-    final fromParagraph = listController.isAttached
+    final fromParagraph = widget.mode.isPaged
+        ? _currentIndex
+        : listController.isAttached
         ? listController.unobstructedVisibleRange?.$1
         : null;
     _tts?.togglePlayPause(fromParagraph: fromParagraph);
@@ -422,7 +449,6 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
 
   @override
   Widget build(BuildContext context) {
-    final paragraphs = widget.sourcedata.paragraphs;
     final tts = _tts;
     final episode = widget.source.episode;
     return ListenableBuilder(
@@ -430,6 +456,12 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
       builder: (context, _) => BindingDispatcher(
         mouseDrags: !psettings.text.selectable.value,
         actions: [
+          ...pageTurnActions(
+            mode: widget.mode,
+            right: psettings.bindings.pageRight,
+            left: psettings.bindings.pageLeft,
+            onTurn: _turnPage,
+          ),
           BindingAction(
             setting:
                 settings.readerSettings.paragraphreader.bindings.nextChapter,
@@ -496,47 +528,69 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
                   onToggle: _toggleTts,
                   onInteraction: _keepSessionAlive,
                 ),
-          builder: (context, topBar) => ReaderSelectable(
-            selectionContextItems: (text) =>
-                readerContextItems(context, episode, text),
-            child: CustomScrollView(
-              controller: controller,
-              slivers: [
-                topBar,
-                if (episode.hasprev)
-                  SliverToBoxAdapter(
-                    child: DionTextbutton(
-                      onPressed: _prevChapter,
-                      child: const Text('Previous')
-                          .paddingSymmetric(vertical: DionSpacing.lg),
-                    ),
-                  ),
-                SliverToBoxAdapter(child: EpisodeTitle(episode: episode)),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(
-                    vertical: DionSpacing.xxl,
-                  ),
-                  sliver: SuperSliverList.builder(
-                    listController: listController,
-                    itemBuilder: (context, index) =>
-                        _buildParagraphItem(context, index, paragraphs),
-                    itemCount: paragraphs.length,
-                  ),
-                ),
-                if (episode.hasnext)
-                  SliverToBoxAdapter(
-                    child: DionTextbutton(
-                      onPressed: _nextChapter,
-                      child: const Text('Next')
-                          .paddingSymmetric(vertical: DionSpacing.lg),
-                    ),
-                  ),
-                const ReaderEndInset(),
-              ],
-            ),
-          ),
+          builder: (context, topBar) => widget.mode.isPaged
+              ? ReaderCollapsingTopBar(topBar: topBar, child: _buildPages())
+              : _buildSelectable(_buildScrollView(topBar)),
         ),
       ),
+    );
+  }
+
+  Widget _buildSelectable(Widget child) => ReaderSelectable(
+    selectionContextItems: (text) =>
+        readerContextItems(context, widget.source.episode, text),
+    child: child,
+  );
+
+  Widget _buildPages() => _buildSelectable(
+    PagedParagraphView(
+      key: _pagesKey,
+      source: widget.source,
+      supplier: widget.supplier,
+      mode: widget.mode,
+      landing: widget.landing,
+      tts: _tts,
+      mouseDrags: !psettings.text.selectable.value,
+      onPageChanged: _onPageChanged,
+    ),
+  );
+
+  Widget _buildScrollView(Widget topBar) {
+    final episode = widget.source.episode;
+    final paragraphs = widget.sourcedata.paragraphs;
+    return CustomScrollView(
+      controller: controller,
+      slivers: [
+        topBar,
+        if (episode.hasprev)
+          SliverToBoxAdapter(
+            child: DionTextbutton(
+              onPressed: _prevChapter,
+              child: const Text('Previous')
+                  .paddingSymmetric(vertical: DionSpacing.lg),
+            ),
+          ),
+        SliverToBoxAdapter(child: EpisodeTitle(episode: episode)),
+        ReaderMargin(
+          margin: psettings.margin,
+          sliver: true,
+          child: SuperSliverList.builder(
+            listController: listController,
+            itemBuilder: (context, index) =>
+                _buildParagraphItem(index, paragraphs[index]),
+            itemCount: paragraphs.length,
+          ),
+        ),
+        if (episode.hasnext)
+          SliverToBoxAdapter(
+            child: DionTextbutton(
+              onPressed: _nextChapter,
+              child: const Text('Next')
+                  .paddingSymmetric(vertical: DionSpacing.lg),
+            ),
+          ),
+        const ReaderEndInset(),
+      ],
     );
   }
 
@@ -556,35 +610,19 @@ class _SimpleParagraphlistReaderState extends State<SimpleParagraphlistReader>
     );
   }
 
-  Widget _buildParagraphItem(
-    BuildContext context,
-    int index,
-    List<Paragraph> paragraphs,
-  ) {
-    final tts = _tts;
-    final paragraph = ReaderWrapScreen(
-      ReaderRenderParagraph(
-        paragraphs[index],
-        widget.supplier.episode.entry.extension,
-        entry: widget.supplier.episode.entry,
+  Widget _buildParagraphItem(int index, Paragraph paragraph) {
+    final episode = widget.source.episode;
+    return NarratedParagraph(
+      tts: _tts,
+      episode: episode,
+      index: index,
+      child: ReaderWrapScreen(
+        ReaderRenderParagraph(
+          paragraph,
+          episode.entry.extension,
+          entry: episode.entry,
+        ),
       ),
-    );
-    if (tts == null) return paragraph;
-    return ListenableBuilder(
-      listenable: tts,
-      builder: (context, _) {
-        final narrating = tts.state != TtsState.stopped;
-        final active = narrating && index == tts.currentParagraphIndex;
-        return DecoratedBox(
-          decoration: BoxDecoration(
-            color: active
-                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.10)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(DionRadius.sm),
-          ),
-          child: paragraph,
-        );
-      },
     );
   }
 }
