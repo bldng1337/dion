@@ -45,6 +45,14 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+gradle.projectsEvaluated {
+    subprojects {
+        tasks.matching { it.name.startsWith("cargokitCargoBuild") }.configureEach {
+            targetPlatforms = targetPlatforms - "android-x86"
+        }
+    }
+}
+
 tasks.register("clean", Delete) {
     delete rootProject.buildDir
 }
